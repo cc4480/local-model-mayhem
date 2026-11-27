@@ -19,7 +19,7 @@ import { existsSync } from 'node:fs'
 import { execFile, spawn } from 'node:child_process'
 import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { mcpListTools, mcpCallTool } from './mcp3-client.mjs'
+import { mcpListTools, mcpCallTool, mcpHealthCheck, portHasListener } from './mcp3-client.mjs'
 
 const PORT = Number(process.env.PORT || 3210)
 const LLAMA_BASE = process.env.LLAMA_BASE || 'http://127.0.0.1:8080'
@@ -71,6 +71,10 @@ const DEFAULT_SETTINGS = {
   mcp3ProxyUrl: 'http://127.0.0.1:8090',
   mcp3TokenFile: '',
   mcp3Tools: ['list_dir', 'read_file', 'read_file_range', 'search_files', 'file_info'],
+  // Start commands for the two local MCP cards. Empty = nothing installed on
+  // this host; the UI shows that honestly and lets the user edit the path.
+  mcpProxyCmd: '',
+  mcpBridgeCmd: '',
 }
 
 let settingsCache = null
@@ -107,6 +111,9 @@ function sanitizeSettings(s, base = DEFAULT_SETTINGS) {
   if (typeof s.mcp3ProxyUrl === 'string' && s.mcp3ProxyUrl) out.mcp3ProxyUrl = s.mcp3ProxyUrl.slice(0, 500).replace(/\/+$/, '')
   if (typeof s.mcp3TokenFile === 'string') out.mcp3TokenFile = s.mcp3TokenFile.slice(0, 1000)
   if (Array.isArray(s.mcp3Tools)) out.mcp3Tools = s.mcp3Tools.filter((t) => typeof t === 'string' && t).slice(0, 50)
+  for (const key of ['mcpProxyCmd', 'mcpBridgeCmd']) {
+    if (typeof s[key] === 'string') out[key] = s[key].slice(0, 1000)
+  }
   return out
 }
 
@@ -320,8 +327,8 @@ async function killPortListener(port) {
       }
     }
     for (const pid of pids) {
-      await execP('taskkill', ['/PID', pid, '/F'])
-      killed.push(Number(pid))
+      const stopped = await execP('taskkill', ['/PID', pid, '/F'])
+      if (!stopped.err) killed.push(Number(pid))
     }
   } else {
     // POSIX best effort (the production target is Windows; this keeps the
@@ -394,33 +401,147 @@ async function apiEngineRestart(res) {
 async function apiMcpStatus(res) {
   const s = await loadSettings()
   if (!s.mcp3Enabled) {
-    return sendJson(res, 200, { enabled: false, proxyUp: false, tools: null, detail: 'MCP3 is disabled in settings.' })
-  }
-  try {
-    const tools = await mcpListTools(s, SETTINGS_FILE, 4000)
-    const enabled = tools.filter((t) => s.mcp3Tools.includes(t.name))
     return sendJson(res, 200, {
-      enabled: true,
-      proxyUp: true,
-      tools: enabled.length,
-      detail: `mcpn-proxy at ${s.mcp3ProxyUrl} answered tools/list (${tools.length} upstream tools, ${enabled.length} enabled).`,
+      enabled: false, proxyUp: false, listener: false, tools: null, toolNames: [],
+      detail: 'MCP3 is disabled in settings.', proxyUrl: s.mcp3ProxyUrl,
     })
-  } catch (e) {
-    return sendJson(res, 200, { enabled: true, proxyUp: false, tools: null, detail: String(e?.message ?? e) })
   }
+  const h = await mcpHealthCheck(s, SETTINGS_FILE, 4000)
+  const toolNames = h.tools.map((t) => t.name).filter((name) => s.mcp3Tools.includes(name))
+  return sendJson(res, 200, {
+    enabled: true,
+    proxyUp: h.up,
+    listener: h.listener,
+    port: h.port,
+    tools: h.up ? toolNames.length : null,
+    toolNames: h.up ? toolNames : [],
+    detail: h.detail,
+    proxyUrl: s.mcp3ProxyUrl,
+    commandConfigured: !!s.mcpProxyCmd,
+  })
 }
 
 async function apiMcpTools(res) {
   const s = await loadSettings()
   if (!s.mcp3Enabled) return sendJson(res, 200, { tools: [], error: 'MCP3 is disabled in settings.' })
-  try {
-    const tools = await mcpListTools(s, SETTINGS_FILE, 10000)
-    return sendJson(res, 200, {
-      tools: tools.filter((t) => s.mcp3Tools.includes(t.name)).map((t) => ({ name: t.name, description: t.description })),
-    })
-  } catch (e) {
-    return sendJson(res, 200, { tools: [], error: String(e?.message ?? e) })
+  const h = await mcpHealthCheck(s, SETTINGS_FILE, 6000)
+  if (!h.up) return sendJson(res, 200, { tools: [], error: h.detail })
+  return sendJson(res, 200, {
+    tools: h.tools.filter((t) => s.mcp3Tools.includes(t.name)).map((t) => ({ name: t.name, description: t.description })),
+  })
+}
+
+/* ---------------- MCP bridge/proxy process control (local only) ---------------- */
+
+// PIDs of children started by this server, keyed by target. Listener-based
+// fallback covers processes the user started outside the app.
+const mcpChildren = new Map()
+
+function mcpTargetConfig(s, target) {
+  if (target === 'bridge') {
+    return { port: Number(new URL(BRIDGE_BASE).port || 8765), command: s.mcpBridgeCmd, label: 'AlterEgo bridge' }
   }
+  let port = 8090
+  try { port = Number(new URL(s.mcp3ProxyUrl).port || 80) } catch { /* keep 8090 */ }
+  return { port, command: s.mcpProxyCmd, label: 'mcpn-proxy' }
+}
+
+async function resolveCommand(command) {
+  const first = splitArgs(command)[0] ?? ''
+  if (!first) return null
+  if (first.includes('/') || first.includes('\\')) {
+    for (const candidate of [first, first + '.exe', first + '.cmd', first + '.bat']) {
+      if (existsSync(candidate)) return candidate
+    }
+    return null
+  }
+  const finder = process.platform === 'win32' ? 'where' : 'which'
+  const { err, stdout } = await execP(finder, [first])
+  if (err && !stdout.trim()) return null
+  const lines = stdout.split(String.fromCharCode(10))
+  return lines.map((l) => l.trim()).find(Boolean) ?? null
+}
+
+async function stopMcpTarget(res, target) {
+  const s = await loadSettings()
+  const cfg = mcpTargetConfig(s, target)
+  if (cfg.port === PORT) {
+    return sendJson(res, 200, { ok: false, error: `Refusing to stop the app server's own port ${PORT}.`, target, ...cfg, command: undefined })
+  }
+  const killed = await killPortListener(cfg.port)
+  let childPid = mcpChildren.get(target)
+  if (childPid && !killed.includes(childPid)) {
+    const stopped = await execP('taskkill', ['/PID', String(childPid), '/F', '/T'])
+    if (!stopped.err) killed.push(childPid)
+  }
+  mcpChildren.delete(target)
+  await new Promise((r) => setTimeout(r, 300))
+  const listener = await portHasListener('127.0.0.1', cfg.port, 500)
+  return sendJson(res, 200, {
+    ok: !listener, target, port: cfg.port, listener, killed,
+    detail: listener ? `${cfg.label}: port ${cfg.port} still has a listener.` : `${cfg.label}: no listener on ${cfg.port}.`,
+  })
+}
+
+async function startMcpTarget(res, target) {
+  const s = await loadSettings()
+  const cfg = mcpTargetConfig(s, target)
+  if (cfg.port === PORT) {
+    return sendJson(res, 200, { ok: false, error: `Refusing to launch on the app server's own port ${PORT}.`, target, port: cfg.port })
+  }
+  if (!cfg.command) {
+    return sendJson(res, 200, {
+      ok: false, target, port: cfg.port,
+      error: `No start command configured for ${cfg.label}. Set ${target === 'bridge' ? 'mcpBridgeCmd' : 'mcpProxyCmd'} in Settings (full path to the local executable or script). Nothing was launched.`,
+    })
+  }
+  const exe = await resolveCommand(cfg.command)
+  if (!exe) {
+    return sendJson(res, 200, {
+      ok: false, target, port: cfg.port,
+      error: `${cfg.label} start command was not found on this host: ${cfg.command}. Edit the command path in Settings.`,
+    })
+  }
+  // "Restart" is the same call: clear the old listener before launching.
+  const killed = await killPortListener(cfg.port)
+  mcpChildren.delete(target)
+  const args = splitArgs(cfg.command).slice(1)
+  let child
+  try {
+    child = spawn(exe, args, { detached: true, stdio: 'ignore', windowsHide: true, cwd: ROOT })
+  } catch (e) {
+    return sendJson(res, 200, { ok: false, target, port: cfg.port, killed, error: `Could not launch ${exe}: ${e?.message ?? e}` })
+  }
+  const spawnError = await new Promise((resolve) => {
+    child.once('error', resolve)
+    setTimeout(() => resolve(null), 1200)
+  })
+  if (spawnError) {
+    return sendJson(res, 200, { ok: false, target, port: cfg.port, killed, error: `Could not launch ${exe}: ${spawnError.message}` })
+  }
+  const pid = child.pid
+  mcpChildren.set(target, pid)
+  child.unref()
+  let listener = false
+  for (let i = 0; i < 20; i++) {
+    await new Promise((r) => setTimeout(r, 300))
+    if (await portHasListener('127.0.0.1', cfg.port, 400)) { listener = true; break }
+  }
+  return sendJson(res, 200, {
+    ok: listener, target, port: cfg.port, pid, killed, listener, exe,
+    detail: listener
+      ? `${cfg.label} started (pid ${pid}) and is listening on ${cfg.port}.`
+      : `Launched ${cfg.label} (pid ${pid}), but no listener appeared on ${cfg.port} within ~6 s. Check its logs.`,
+  })
+}
+
+async function apiMcpControl(req, res, action) {
+  let body = {}
+  try {
+    body = JSON.parse((await readBody(req)).toString('utf8') || '{}')
+  } catch { /* empty body is fine */ }
+  const target = body.target === 'bridge' ? 'bridge' : 'proxy'
+  return action === 'stop' ? stopMcpTarget(res, target) : startMcpTarget(res, target)
 }
 
 async function apiMcpCall(req, res) {
@@ -554,6 +675,8 @@ http
     if (path === '/api/engine/restart' && req.method === 'POST') return apiEngineRestart(res)
     if (path === '/api/mcp/status') return apiMcpStatus(res)
     if (path === '/api/mcp/tools') return apiMcpTools(res)
+    if (path === '/api/mcp/start' && req.method === 'POST') return apiMcpControl(req, res, 'start')
+    if (path === '/api/mcp/stop' && req.method === 'POST') return apiMcpControl(req, res, 'stop')
     if (path === '/api/mcp/call' && req.method === 'POST') return apiMcpCall(req, res)
     return staticFile(req, res)
   })

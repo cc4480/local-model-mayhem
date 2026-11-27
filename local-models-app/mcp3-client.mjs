@@ -4,6 +4,7 @@
 // (URL, token, enabled tool names) stay on the server; nothing is sent to the browser.
 import { readFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join } from 'node:path'
+import net from 'node:net'
 
 async function proxyToken(s, settingsFile) {
   if (!s.mcp3TokenFile) return ''
@@ -72,8 +73,8 @@ async function rpc(s, settingsFile, method, params, timeout = 8000) {
   if (!base) throw new Error('MCP3 proxy URL is empty in settings.')
   const token = await proxyToken(s, settingsFile)
   const headers = {
-    'content-type': 'application/json',
-    accept: 'application/json, text/event-stream',
+    'Content-Type': 'application/json',
+    Accept: 'application/json, text/event-stream',
   }
   if (token) {
     headers.authorization = `Bearer ${token}`
@@ -97,6 +98,54 @@ async function rpc(s, settingsFile, method, params, timeout = 8000) {
     }
   }
   throw new Error(`mcpn-proxy did not answer ${method} (${failures.slice(0, 2).join('; ')})`)
+}
+
+/** True when a TCP listener accepts connections on host:port (fast, timeout-capped). */
+export function portHasListener(host, port, timeout = 700) {
+  return new Promise((resolve) => {
+    if (!port || !Number.isFinite(Number(port))) return resolve(false)
+    let done = false
+    const finish = (v) => { if (!done) { done = true; socket.destroy(); resolve(v) } }
+    const socket = net.createConnection({ host, port: Number(port) })
+    socket.setTimeout(timeout)
+    socket.once('connect', () => finish(true))
+    socket.once('timeout', () => finish(false))
+    socket.once('error', () => finish(false))
+  })
+}
+
+/**
+ * Health check for the MCP3 proxy. Checks the TCP listener FIRST so a
+ * connection-refused is reported as "no listener" instead of a long chain of
+ * 8 failed URL/payload guesses. When a listener exists, tools/list is sent
+ * with Accept: application/json, text/event-stream and Content-Type:
+ * application/json (see rpc()).
+ */
+export async function mcpHealthCheck(s, settingsFile, timeout = 3000) {
+  const base = String(s?.mcp3ProxyUrl || '').replace(/\/+$/, '')
+  let url
+  try { url = new URL(base) } catch { return { up: false, listener: false, port: null, tools: [], detail: 'MCP3 proxy URL is empty or invalid in settings.' } }
+  const host = url.hostname || '127.0.0.1'
+  const port = Number(url.port || (url.protocol === 'https:' ? 443 : 80))
+  if (!await portHasListener(host, port)) {
+    return {
+      up: false, listener: false, port, tools: [],
+      detail: `no listener on ${host}:${port} — mcpn-proxy is not running on this host`,
+    }
+  }
+  try {
+    const tools = await mcpListTools(s, settingsFile, timeout)
+    return {
+      up: true, listener: true, port, tools,
+      detail: `mcpn-proxy at ${host}:${port} answered tools/list (${tools.length} upstream tools).`,
+    }
+  } catch (e) {
+    const msg = String(e?.message ?? e)
+    return {
+      up: false, listener: true, port, tools: [],
+      detail: `listener on ${host}:${port}, but tools/list failed: ${msg.slice(0, 220)}`,
+    }
+  }
 }
 
 /** Return the upstream tool descriptors (possibly more than the enabled set). */

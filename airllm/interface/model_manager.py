@@ -1,18 +1,17 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import time
+import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
 REPO_DIR = Path(__file__).resolve().parent.parent
-# User-facing model library. Defaults to ~/.local/models so we never mix
-# downloaded weights with source checkouts or the AirLLM package.
-MODEL_DIR = Path(
-    os.environ.get("AIRLLM_MODELS_DIR", str(Path.home() / ".local" / "models"))
-)
+# Dedicated user-facing model library (never mix weights with source checkouts).
+MODEL_DIR = Path(os.environ.get("AIRLLM_MODELS_DIR", r"C:\Users\One\.local\models"))
 # Repo-local discovery directory (already populated by the earlier AirLLM work).
 DEFAULT_MODEL_DIRS = [
     MODEL_DIR,
@@ -38,6 +37,10 @@ ALLOWED_EXT = {".gguf", ".ggml", ".safetensors", ".bin", ".pt", ".safetensors.in
 HF_HOME = Path(
     os.environ.get("HF_HOME", str(Path.home() / ".cache" / "huggingface" / "hub"))
 )
+OLLAMA_BASE = "http://127.0.0.1:11434"
+OLLAMA_TAG_RE = re.compile(r"^[a-zA-Z0-9._-]+(:[a-zA-Z0-9._-]+)?$")
+HF_REPO_RE = re.compile(r"^[\w.-]+/[\w.-]+$")
+HF_FILE_EXT = (".gguf", ".safetensors")
 
 
 def iso_ts(ts: float | None) -> str:
@@ -120,20 +123,63 @@ def list_ollama() -> list[dict]:
         return []
 
 
+def _ollama_daemon_up(timeout: float = 2.0) -> bool:
+    """Probe the real Ollama HTTP API before attempting a pull."""
+    try:
+        with urllib.request.urlopen(OLLAMA_BASE + "/api/tags", timeout=timeout) as r:
+            return int(getattr(r, "status", 200)) == 200
+    except Exception:
+        return False
+
+
+def _start_ollama_daemon(job) -> bool:
+    """Best-effort background spawn of `ollama serve`; poll briefly for readiness."""
+    flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+    flags |= getattr(subprocess, "DETACHED_PROCESS", 0)
+    try:
+        subprocess.Popen(
+            ["ollama", "serve"], stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            creationflags=flags,
+        )
+        job.log("Spawned 'ollama serve' in the background; waiting for the API ...")
+    except Exception as exc:  # noqa: BLE001
+        job.log(f"Could not spawn 'ollama serve': {exc}")
+        return False
+    for _ in range(12):
+        time.sleep(0.5)
+        if _ollama_daemon_up(timeout=1.0):
+            job.log("Ollama daemon is now answering on 127.0.0.1:11434.")
+            return True
+    return False
+
+
 def ollama_pull(job, cfg: dict) -> None:
-    """Run `ollama pull` and stream output into the job log."""
-    model = (cfg.get("model") or "").strip()
-    if not model:
+    """Validate the tag, ensure the daemon is up, then stream `ollama pull`."""
+    raw_model = (cfg.get("model") or "").strip()
+    if not raw_model:
         raise ValueError("ollama pull requires a model name.")
-    cmd = ["ollama", "pull", model]
+    # Accept a pasted full command, but exactly once (no double prefix).
+    model = re.sub(r"(?i)^ollama\s+pull\s+", "", raw_model).strip()
+    if not OLLAMA_TAG_RE.fullmatch(model):
+        raise ValueError(
+            f"Invalid Ollama model name/tag: {model!r} "
+            "(expected name or name:tag with letters, digits, ., _ or -)"
+        )
+    if not _ollama_daemon_up():
+        job.log("Ollama daemon is not answering on 127.0.0.1:11434.")
+        if not _start_ollama_daemon(job):
+            raise RuntimeError(
+                "Ollama daemon not running on 127.0.0.1:11434 — "
+                "start Ollama or verify installation"
+            )
+    job.log(f"Pulling {model} via 127.0.0.1:11434 ...")
     proc = subprocess.Popen(
-        cmd,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-        bufsize=1,
+        ["ollama", "pull", model], stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT, text=True, bufsize=1,
     )
     try:
+        assert proc.stdout is not None
         for line in iter(proc.stdout.readline, ""):
             if not line:
                 break
@@ -144,6 +190,7 @@ def ollama_pull(job, cfg: dict) -> None:
             proc.stdout.close()
     if proc.returncode != 0:
         raise RuntimeError(f"ollama pull failed (rc={proc.returncode}).")
+    job.log(f"Pull complete: {model}")
 
 
 def hf_download(job, cfg: dict) -> None:
@@ -158,24 +205,34 @@ def hf_download(job, cfg: dict) -> None:
 
     repo_id = (cfg.get("repo_id") or "").strip()
     filename = (cfg.get("filename") or "").strip()
-    local_dir = cfg.get("local_dir") or MODEL_DIR
-    local_dir = Path(local_dir)
-    if not repo_id:
-        raise ValueError("Hugging Face requires a repo_id (for example: Zhenya/LLaMA-Factory).")
-
-    # Resolve a sane, predictable output location for a single file.
+    if not HF_REPO_RE.fullmatch(repo_id) or any(
+        part in (".", "..", "") for part in repo_id.split("/")
+    ):
+        raise ValueError(f"Invalid Hugging Face repo_id: {repo_id!r} (expected org/model).")
+    if filename and not filename.lower().endswith(HF_FILE_EXT):
+        raise ValueError(
+            f"Invalid model filename: {filename!r} (expected .gguf or .safetensors)."
+        )
+    local_dir = Path(cfg.get("local_dir") or MODEL_DIR)
     if filename:
         local_dir = local_dir / repo_id.replace("/", "__") / filename
-
     local_dir.parent.mkdir(parents=True, exist_ok=True)
 
-    allow = [fn for fn in ({filename} if filename else {"*"}) if fn]
-    job.log(f"Downloading {repo_id} -> {local_dir}")
-    r = snapshot_download(
-        repo_id=repo_id,
-        allow_patterns=allow,
-        local_dir=str(local_dir),
-        local_dir_use_symlinks=False,
-        resume_download=True,
-    )
-    job.result = {"path": str(r), "model": repo_id}
+    allow = [filename] if filename else ["*.gguf", "*.safetensors"]
+    kw = {
+        "repo_id": repo_id, "allow_patterns": allow, "local_dir": str(local_dir),
+        "resume_download": True, "local_dir_use_symlinks": False,
+    }
+    job.log(f"Downloading {repo_id} -> {local_dir} (resume enabled, redirects followed)")
+    try:
+        result = snapshot_download(**kw)
+    except TypeError as exc:
+        # huggingface_hub >= 2.4 removed the legacy flags; resume is the default.
+        if "unexpected keyword argument" not in str(exc):
+            raise
+        job.log(f"Legacy download flags unsupported ({exc}); using current API.")
+        kw.pop("resume_download", None)
+        kw.pop("local_dir_use_symlinks", None)
+        result = snapshot_download(**kw)
+    job.log(f"Download complete: {result}")
+    job.result = {"path": str(result), "model": repo_id}

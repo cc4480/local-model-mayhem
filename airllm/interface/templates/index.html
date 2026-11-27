@@ -83,7 +83,7 @@
           <div class="field"><label>KV cache V type <span class="hint">-ctv</span></label><select name="cache_type_v"><option value="">model default</option><option value="f16">f16</option><option value="q8_0">q8_0</option><option value="q4_0">q4_0</option></select></div>
           <div class="field span2"><label>System prompt <span class="hint">-sys</span></label><textarea name="system_prompt" rows="2"></textarea></div>
           <div class="field span2"><label>Prompt</label><textarea name="prompt" rows="3">Hello, who are you?</textarea></div>
-          <div class="field span2"><label>Extra arguments <span class="hint">any other llama-cli flags</span></label><input name="extra_args" placeholder="--no-perf -np 1"></div>
+          <div class="field span2"><label>Extra arguments <span class="hint">any other llama-cli flags; passed through as typed</span></label><input name="extra_args" placeholder="--no-perf"></div>
           <div class="field span2 actions"><button type="submit" class="primary">Run GGUF inference</button><span class="note" id="llama-build-note"></span></div>
         </form>
       </section>
@@ -161,6 +161,10 @@
             <div id="chat-box" class="chat-box hidden">
               <h3 style="font-size:13px;color:var(--accent2);margin:14px 0 10px">Chat via API</h3>
               <pre id="chat-transcript" class="chat-transcript">No messages yet.</pre>
+              <div id="chat-typing" class="chat-typing hidden" role="status" aria-live="polite">
+                <span class="typing-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                <span class="typing-label">Assistant is responding…</span>
+              </div>
               <form id="form-service-chat" class="grid">
                 <div class="field span2"><label>System prompt</label><textarea name="system" rows="2"></textarea></div>
                 <div class="field span2"><label>Message</label><textarea name="prompt" rows="3">Hello, who are you?</textarea></div>

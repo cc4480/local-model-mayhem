@@ -1,6 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import styles from './App.module.css'
+import MessageThread from './components/MessageThread'
+import {
+  sanitizeOllamaModel,
+  ollamaModelError,
+  ollamaStatusText,
+  hfFormError,
+  normalizeLocalDir,
+  jobBadge,
+  isTerminalStatus,
+} from './app-utils'
 
 /* ================= types ================= */
 
@@ -47,6 +57,8 @@ type AppSettings = {
   engineArgs: string
   enginePort: number
   engineCtx: number
+  mcpProxyCmd?: string
+  mcpBridgeCmd?: string
 }
 type EngineProps = Record<string, unknown> | null
 type BridgeHealth = { up: boolean; tools: number | null; note?: string } | null
@@ -56,6 +68,10 @@ type McpStatus = {
   tools: number | null
   detail?: string
   proxyUrl?: string
+  listener?: boolean
+  port?: number
+  toolNames?: string[]
+  commandConfigured?: boolean
 } | null
 type McpToolInfo = { name: string; description: string }
 
@@ -149,6 +165,8 @@ const FALLBACK_SETTINGS: AppSettings = {
   engineArgs: '',
   enginePort: 8080,
   engineCtx: 32768, // 10k-token input slices + uncapped output room (Carlos, 2026-11-21)
+  mcpProxyCmd: '',
+  mcpBridgeCmd: '',
 }
 
 const KV_OPTIONS: { value: KvType; label: string; note: string }[] = [
@@ -240,7 +258,14 @@ function loadStore(): Store {
 
 /* ================= read-only tools over the attached files ================= */
 
-function buildSystemMessage(settings: AppSettings, registry: Attachment[], mcp: McpStatus): string {
+// The live MCP registry plus proxy status decide which pc_* tools exist in a
+// chat session. An empty registry means no PC tools are advertised at all.
+function availablePcTools(mcp: McpStatus, registry: string[]): string[] {
+  if (!mcp?.proxyUp) return []
+  return PC_TOOL_DEFS.filter((t) => registry.includes(t.name)).map((t) => t.name)
+}
+
+function buildSystemMessage(settings: AppSettings, registry: Attachment[], mcp: McpStatus, pcAvailable: string[] = []): string {
   let s = settings.systemBrief
   if (registry.length > 0) {
     const enabled = TOOL_DEFS.filter((t) => settings.toolToggles[t.name])
@@ -262,10 +287,12 @@ function buildSystemMessage(settings: AppSettings, registry: Attachment[], mcp: 
   // PC tools (MCP3) — only advertised when the proxy is actually up, so the
   // model is never told about tools that would fail. These read REAL paths
   // on this PC, folders included; no attachment is needed.
-  if (mcp?.proxyUp) {
+  const pc = availablePcTools(mcp, pcAvailable)
+  if (pc.length > 0) {
+    const defs = PC_TOOL_DEFS.filter((t) => pc.includes(t.name))
     s +=
       '\n\nPC tools (read real files and folders on this PC — no attachment needed):\n' +
-      PC_TOOL_DEFS.map((t) => `- ${t.sig} — ${t.desc}`).join('\n') +
+      defs.map((t) => `- ${t.sig} — ${t.desc}`).join('\n') +
       '\nResults are capped at 10,000 tokens per call. To read a folder, pc_list_dir it first, then pc_read_file the files inside.'
   }
   return s
@@ -315,11 +342,18 @@ async function runTool(
   args: Record<string, unknown>,
   registry: Attachment[],
   toggles: Record<ToolName, boolean>,
+  pcAvailable: string[] = [],
 ): Promise<string> {
   // PC tools (pc_* names, plus upstream names mapped to them) dispatch
-  // through the MCP3 proxy; browser tools below are untouched.
+  // through the MCP3 proxy; browser tools below are untouched. The live
+  // registry/status decides availability, not the process state alone.
   const pcName = name.startsWith('pc_') ? name : PC_ALIAS[name]
-  if (pcName) return callPcTool(pcName, args)
+  if (pcName) {
+    if (!pcAvailable.includes(pcName)) {
+      return `Error: PC tool "${pcName}" is unavailable — the MCP3 proxy is down or the tool is not in the reported registry. Tell the user it cannot be used right now.`
+    }
+    return callPcTool(pcName, args)
+  }
   if ((name === 'list_files' || name === 'read_file' || name === 'search') && !toggles[name as ToolName]) {
     return `Error: the ${name} tool is disabled in this app's MCP settings. Tell the user it is turned off.`
   }
@@ -670,6 +704,7 @@ export default function App() {
   const [props, setProps] = useState<EngineProps>(null)
   const [settings, setSettings] = useState<AppSettings>(FALLBACK_SETTINGS)
   const [mcpStatus, setMcpStatus] = useState<McpStatus>(null)
+  const [pcToolNames, setPcToolNames] = useState<string[]>([])
   const [registry, setRegistry] = useState<Attachment[]>([])
   const [input, setInput] = useState('')
   const [previewOn, setPreviewOn] = useState(false)
@@ -753,11 +788,17 @@ export default function App() {
         tools: typeof d.tools === 'number' ? d.tools : null,
         detail: typeof d.detail === 'string' ? d.detail : undefined,
         proxyUrl: typeof d.proxyUrl === 'string' ? d.proxyUrl : undefined,
+        listener: typeof d.listener === 'boolean' ? d.listener : undefined,
+        port: typeof d.port === 'number' ? d.port : undefined,
+        toolNames: Array.isArray(d.toolNames) ? d.toolNames.map(String) : [],
+        commandConfigured: typeof d.commandConfigured === 'boolean' ? d.commandConfigured : undefined,
       }
+      setPcToolNames(st.toolNames ?? [])
       setMcpStatus(st)
       return st
     } catch {
-      const st: McpStatus = { enabled: false, proxyUp: false, tools: null }
+      const st: McpStatus = { enabled: false, proxyUp: false, tools: null, toolNames: [] }
+      setPcToolNames([])
       setMcpStatus(st)
       return st
     }
@@ -1038,10 +1079,12 @@ export default function App() {
     // Fresh MCP3 status for this turn: it decides the PC-tools brief
     // section, the path pre-fetch, and the nudge round below.
     const mcp = await loadMcpStatus()
+    // Registry/status drives availability for every active conversation.
+    const pc = availablePcTools(mcp, mcp?.toolNames ?? pcToolNames)
 
     // Build the model-facing history.
     const history: { role: string; content: string }[] = [
-      { role: 'system', content: buildSystemMessage(settings, newRegistry, mcp) },
+      { role: 'system', content: buildSystemMessage(settings, newRegistry, mcp, pc) },
     ]
     for (const m of baseThread) {
       if (m.error) continue
@@ -1072,13 +1115,13 @@ export default function App() {
     // absolute Windows path and the PC tools are up, fetch it BEFORE the
     // model's first reply and inject the result as a tool round — the
     // model starts oriented without having to call anything itself.
-    if (mcp?.proxyUp && text) {
+    if (pc.length > 0 && text) {
       const pm = text.match(/[A-Za-z]:\\[^\s"]+/)
       if (pm) {
         const p = pm[0].replace(/[.,;]+$/, '')
         const preName = /\.[A-Za-z0-9]{1,10}$/.test(p) ? 'pc_file_info' : 'pc_list_dir'
         const preArgs: Record<string, unknown> = { path: p }
-        const preResult = await runTool(preName, preArgs, newRegistry, settings.toolToggles)
+        const preResult = await runTool(preName, preArgs, newRegistry, settings.toolToggles, pc)
         const preShown =
           preResult.length > 900
             ? preResult.slice(0, 900) + '\n… [shown truncated — the model received it in full]'
@@ -1120,7 +1163,7 @@ export default function App() {
           // claims it cannot access files while the PC tools are up, remind
           // it once and give it another round instead of letting the claim
           // stand as the final answer.
-          if (!nudged && mcp?.proxyUp && content && CANT_ACCESS_RE.test(content)) {
+          if (!nudged && pc.length > 0 && content && CANT_ACCESS_RE.test(content)) {
             nudged = true
             history.push({ role: 'assistant', content })
             history.push({
@@ -1153,7 +1196,7 @@ export default function App() {
           return copy
         })
         history.push({ role: 'assistant', content })
-        const result = await runTool(call.name, call.args, newRegistry, settings.toolToggles)
+        const result = await runTool(call.name, call.args, newRegistry, settings.toolToggles, pc)
         const shown = result.length > 900 ? result.slice(0, 900) + '\n… [shown truncated — the model received it in full]' : result
         updateMessages(targetId, (msgs) => [
           ...msgs,
@@ -1492,108 +1535,16 @@ export default function App() {
                       </p>
                     </div>
                   )}
-                  {messages.map((m, i) => {
-                    const isUser = m.role === 'user'
-                    const isLast = i === messages.length - 1
-                    const isHighlighted = highlight?.convId === activeId && highlight?.msgIndex === i
-                    if (m.kind === 'toolcall') {
-                      const reqLine = m.content.split('\n').find((l) => l.trim().startsWith('TOOL:')) ?? ''
-                      const before = m.content.slice(0, m.content.indexOf(reqLine)).trim()
-                      return (
-                        <div key={i} data-msg-index={i} className={`${styles.item} ${isHighlighted ? styles.itemHighlight : ''}`}>
-                          <div className={`${styles.avatar} ${styles.avatarModel}`}>LM</div>
-                          <div className={styles.itemMain}>
-                            <div className={styles.labelRow}>
-                              <span className={`${styles.label} ${styles.labelModel}`}>{shortModel}</span>
-                              <span className={styles.time}>{m.time}</span>
-                            </div>
-                            {before && <div className={styles.body}>{before}</div>}
-                            <div className={styles.toolLine}>TOOL · {reqLine.trim()}</div>
-                          </div>
-                        </div>
-                      )
-                    }
-                    if (m.kind === 'tool') {
-                      return (
-                        <div key={i} data-msg-index={i} className={`${styles.item} ${isHighlighted ? styles.itemHighlight : ''}`}>
-                          <div className={`${styles.avatar} ${styles.avatarUser}`}>TOOL</div>
-                          <div className={styles.itemMain}>
-                            <div className={styles.labelRow}>
-                              <span className={`${styles.label} ${styles.labelUser}`}>Tool result · {m.toolName}</span>
-                              <span className={styles.time}>{m.time}</span>
-                            </div>
-                            <div className={styles.toolResult}>{m.content}</div>
-                          </div>
-                        </div>
-                      )
-                    }
-                    return (
-                      <div key={i} data-msg-index={i} className={`${styles.item} ${isHighlighted ? styles.itemHighlight : ''}`}>
-                        <div className={`${styles.avatar} ${isUser ? styles.avatarUser : styles.avatarModel}`}>
-                          {isUser ? 'YOU' : 'LM'}
-                        </div>
-                        <div className={styles.itemMain}>
-                          <div className={styles.labelRow}>
-                            <span
-                              className={`${styles.label} ${
-                                m.error ? styles.labelError : isUser ? styles.labelUser : styles.labelModel
-                              }`}
-                            >
-                              {m.error ? 'Error' : isUser ? 'You' : shortModel}
-                            </span>
-                            <span className={styles.time}>{m.time}</span>
-                          </div>
-                          {m.reasoning && (
-                            <details open={!m.content} style={{ marginBottom: 8 }}>
-                              <summary
-                                style={{
-                                  cursor: 'pointer',
-                                  fontSize: 11,
-                                  letterSpacing: '0.08em',
-                                  color: 'var(--fg-faint)',
-                                  textTransform: 'uppercase',
-                                }}
-                              >
-                                Thinking
-                              </summary>
-                              <div
-                                style={{
-                                  fontFamily: 'var(--font-mono)',
-                                  fontSize: 12,
-                                  lineHeight: 1.55,
-                                  color: 'var(--fg-muted)',
-                                  whiteSpace: 'pre-wrap',
-                                  marginTop: 6,
-                                }}
-                              >
-                                {m.reasoning}
-                              </div>
-                            </details>
-                          )}
-                          {isUser ? (
-                            <div className={`${styles.body} ${styles.bodyUser}`}>
-                              {m.content}
-                              {m.attachments && m.attachments.length > 0 && <AttCards list={m.attachments} live={registry} />}
-                            </div>
-                          ) : (
-                            <div className={`${styles.body} ${m.error ? styles.bodyError : ''}`}>
-                              {m.content ? (
-                                renderMarkdown(m.content)
-                              ) : (
-                                busy &&
-                                isLast && (
-                                  <span className={styles.thinking} aria-label="model is thinking">
-                                    <span /> <span /> <span />
-                                  </span>
-                                )
-                              )}
-                              {busy && isLast && (m.content || m.reasoning) && <span className={styles.caret} />}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    )
-                  })}
+                  <MessageThread
+                    messages={messages}
+                    convId={activeId ?? 'new'}
+                    modelName={shortModel}
+                    streaming={busy}
+                    highlightIndex={highlight?.convId === activeId ? highlight.msgIndex : null}
+                    live={registry}
+                    renderMarkdown={renderMarkdown}
+                    renderAttachments={(list, live) => <AttCards list={list} live={live} />}
+                  />
                 </div>
               </div>
 
@@ -1717,7 +1668,14 @@ export default function App() {
                 loadProps()
               }} />
           )}
-          {view === 'mcp' && <McpPage settings={settings} onSaveSettings={saveSettings} />}
+          {view === 'mcp' && (
+            <McpPage
+              settings={settings}
+              onSaveSettings={saveSettings}
+              onMcpRegistry={setPcToolNames}
+              onMcpStatusChanged={() => { loadMcpStatus() }}
+            />
+          )}
           {view === 'settings' && (
             <SettingsPage
               settings={settings}
@@ -1799,6 +1757,39 @@ function ModelsPage({ onRefresh }: { onRefresh: () => void }) {
   const [ollamaBase, setOllamaBase] = useState('http://127.0.0.1:11434')
   const [ollamaStatus, setOllamaStatus] = useState<any>(null)
   const [ollamaBusy, setOllamaBusy] = useState(false)
+  const [clearSupported, setClearSupported] = useState<boolean | null>(null)
+  const prevStatus = useRef<Map<string, string>>(new Map())
+
+  /* ---------- catalog + job helper (single source of truth for badges) ---------- */
+  function applyDownloads(list: any[]) {
+    setJobs(list)
+    const before = prevStatus.current
+    const next = new Map<string, string>()
+    let completed = false
+    for (const j of list) {
+      const st = String(j.status ?? 'unknown')
+      const was = before.get(String(j.id))
+      if (was && was !== st && isTerminalStatus(st) && !isTerminalStatus(was)) completed = true
+      next.set(String(j.id), st)
+    }
+    prevStatus.current = next
+    if (completed) {
+      // A finished job changes the local catalog — refresh it automatically.
+      refreshCatalog()
+      onRefresh()
+    }
+  }
+
+  async function refreshCatalog() {
+    try {
+      const r = await fetch('/api/panel/api/models')
+      const d = await r.json()
+      setCatalog(d)
+      applyDownloads(d.downloads ?? [])
+    } catch {
+      setCatalog((c: any) => c ?? { local: [], ollama: [] })
+    }
+  }
 
   useEffect(() => {
     (async () => {
@@ -1810,64 +1801,99 @@ function ModelsPage({ onRefresh }: { onRefresh: () => void }) {
         })
         const d = await r.json()
         setOllamaStatus(d)
+        const status = ollamaStatusText(d)
+        if (status) setNote(status)
       } catch {
-        setOllamaStatus({ up: false, status: 'network_error', detail: 'Could not reach the panel API.' })
+        const fallback = { up: false, status: 'network_error', detail: 'Could not reach the panel API.' }
+        setOllamaStatus(fallback)
+        setNote(ollamaStatusText(fallback))
       }
     })()
+    refreshCatalog()
   }, [])
-  const [activeJobs, setActiveJobs] = useState<string[]>([])
-
-  /* ---------- catalog fetch ---------- */
-  useEffect(() => {
-    (async () => {
-      try {
-        const r = await fetch('/api/panel/api/models')
-        const d = await r.json()
-        setCatalog(d)
-        setJobs(d.downloads ?? [])
-        setActiveJobs((d.downloads ?? []).filter((j: any) => j.status === 'running').map((j: any) => j.id))
-      } catch {
-        setCatalog({ local: [], ollama: [] })
-      }
-    })()
-  }, [])
-
-  /* ---------- model download helpers ---------- */
-  async function startDownload() {
-    if (!dl.repo_id && dl.source !== 'ollama') return
-    setBusy(true)
-    setNote('Starting download…')
-    try {
-      const payload = dl.source === 'hf' ? { source: 'hf', repo_id: dl.repo_id, filename: dl.filename || undefined, local_dir: dl.local_dir || undefined } : { source: 'ollama', model: ollamaModel || undefined }
-      const r = await fetch('/api/panel/api/model/download', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      })
-      const d = await r.json()
-      setJob(d)
-      onRefresh()
-      refreshJobs()
-    } catch (e: any) {
-      setNote('Download failed: ' + (e?.message ?? e))
-    } finally {
-      setBusy(false)
-    }
-  }
 
   async function refreshJobs() {
     try {
       const r = await fetch('/api/panel/api/model/downloads')
       const d = await r.json()
-      setJobs(d.downloads ?? [])
-      setActiveJobs((d.downloads ?? []).filter((j: any) => j.status === 'running').map((j: any) => j.id))
-    } catch {}
+      applyDownloads(d.downloads ?? [])
+    } catch { /* keep last known jobs */ }
   }
 
   useEffect(() => {
     const id = setInterval(refreshJobs, 4000)
     return () => clearInterval(id)
   }, [])
+
+  /* ---------- model download helpers ---------- */
+  const ollamaError = ollamaModelError(ollamaModel)
+  const hfError = hfFormError(dl.repo_id, dl.filename)
+
+  async function startDownload(kind: 'hf' | 'ollama') {
+    let payload: Record<string, unknown>
+    if (kind === 'ollama') {
+      if (ollamaError) { setNote(ollamaError); return }
+      payload = { source: 'ollama', model: sanitizeOllamaModel(ollamaModel) }
+    } else {
+      if (hfError) { setNote(hfError); return }
+      payload = {
+        source: 'hf',
+        repo_id: dl.repo_id.trim(),
+        filename: dl.filename.trim(),
+        local_dir: normalizeLocalDir(dl.local_dir),
+      }
+    }
+    setBusy(true)
+    setNote('Starting download…')
+    try {
+      const r = await fetch('/api/panel/api/model/download', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+      const d = await r.json().catch(() => ({}))
+      if (!r.ok) {
+        const msg = typeof d?.detail === 'string' ? d.detail : typeof d?.error === 'string' ? d.error : `HTTP ${r.status}`
+        setNote(ollamaStatusText({ up: false, status: 'error', detail: msg }) || msg)
+      } else {
+        setJob(d)
+        setNote(null)
+        refreshCatalog()
+        refreshJobs()
+      }
+    } catch (e: any) {
+      const msg = e?.message ?? String(e)
+      setNote(ollamaStatusText({ up: false, status: 'error', detail: msg }) || `Download failed: ${msg}`)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function clearDownload(id: string) {
+    if (clearSupported === false || !id) return
+    try {
+      const r = await fetch('/api/panel/api/model/downloads/' + encodeURIComponent(id), { method: 'DELETE' })
+      if (r.status === 404 || r.status === 405) {
+        setClearSupported(false)
+        setNote('Clear endpoint is not available on this panel — Clear controls are hidden.')
+        return
+      }
+      if (!r.ok) {
+        const d = await r.json().catch(() => ({}))
+        setNote(`Clear failed: ${d?.error ?? 'HTTP ' + r.status}`)
+        return
+      }
+      setClearSupported(true)
+      setJobs((prev) => prev.filter((j: any) => String(j.id) !== String(id)))
+      const after = prevStatus.current
+      after.delete(String(id))
+      prevStatus.current = after
+      setNote('Download record cleared.')
+      refreshCatalog()
+    } catch {
+      setNote('Clear failed: the panel API did not answer.')
+    }
+  }
 
   async function removeModel(path: string) {
     setBusy(true)
@@ -1890,12 +1916,14 @@ function ModelsPage({ onRefresh }: { onRefresh: () => void }) {
     }
   }
 
-  const isRunning = (id: string) => activeJobs.includes(id)
+  const isRunning = (j: any) => String(j.status ?? '').toLowerCase() === 'running'
+
 
   return (
     <section className={`${styles.pagePanel} glass-fallback`}>
       <div className={styles.pageScroll}>
         <div className={styles.pageInner}>
+          {note && <p className={styles.pageNote} role="status" style={{ marginTop: 0 }}>{note}</p>}
           <div className={styles.card}>
             <div className={styles.cardHead}>
               <span className={styles.cardTitle}>Model catalog</span>
@@ -1955,18 +1983,30 @@ function ModelsPage({ onRefresh }: { onRefresh: () => void }) {
                     </div>
                   )}
                   <div className={styles.modelFieldSet}>
-                    <label className={styles.fieldLabel}>Ollama pull model</label>
+                    <label className={styles.fieldLabel} htmlFor="ollama-pull">Ollama pull model</label>
                     <input
+                      id="ollama-pull"
                       className={styles.textInput}
-                      placeholder="A-L’BETA, llama3.2, etc."
+                      placeholder="qwen2.5 or llama3.2:latest"
                       value={ollamaModel}
                       onChange={(e) => setOllamaModel(e.target.value)}
+                      aria-invalid={!!ollamaError && ollamaModel.length > 0}
+                      aria-describedby="ollama-pull-help"
                     />
                     <div className={styles.modelRow}>
-                      <button className={styles.btn} onClick={() => { setDl(d => ({ ...d, source: 'ollama' })); setDl(d => ({ ...d, repo_id: ollamaModel })); startDownload() }}>
+                      <button
+                        className={styles.btn}
+                        onClick={() => startDownload('ollama')}
+                        disabled={!!ollamaError || busy}
+                      >
                         Pull
                       </button>
                     </div>
+                    <p id="ollama-pull-help" className={ollamaError && ollamaModel ? styles.errorNote : styles.pageNote}>
+                      {ollamaModel && !ollamaError
+                        ? `Will pull: ${sanitizeOllamaModel(ollamaModel)}`
+                        : (ollamaModel ? ollamaError : 'Paste a model name or an “ollama pull name” command — the prefix is removed automatically.')}
+                    </p>
                   </div>
                 </div>
 
@@ -1995,15 +2035,17 @@ function ModelsPage({ onRefresh }: { onRefresh: () => void }) {
                           })
                           const d = await r.json()
                           setOllamaStatus(d)
-                          setNote(d.up ? `Ollama connected (${d.models_count} models)` : `Ollama not reachable: ${d.status}: ${d.detail ?? ''}`)
+                          setNote(ollamaStatusText(d) || `Ollama connected (${d.models_count ?? 0} models)`)
                         } catch (e: any) {
-                          setOllamaStatus({ up: false, status: 'error', detail: e?.message ?? String(e) })
+                          const fallback = { up: false, status: 'error', detail: e?.message ?? String(e) }
+                          setOllamaStatus(fallback)
+                          setNote(ollamaStatusText(fallback))
                         } finally {
                           setOllamaBusy(false)
                         }
                       }}>{ollamaBusy ? 'Testing…' : 'Connect/Ollama'}</button>
                     </div>
-                    {ollamaStatus?.detail && <p className={styles.pageNote}>{ollamaStatus.detail}</p>}
+                    <p className={styles.pageNote}>{ollamaStatusText(ollamaStatus) || ollamaStatus?.detail}</p>
                   </div>
                 </div>
 
@@ -2013,14 +2055,17 @@ function ModelsPage({ onRefresh }: { onRefresh: () => void }) {
                     <span className={styles.cardTitle}>Hugging Face</span>
                   </div>
                   <div className={styles.modelFieldSet}>
-                    <label className={styles.fieldLabel}>Repo ID</label>
-                    <input className={styles.textInput} placeholder="Qwen/Qwen3.5-0.5B-Instruct-GGUF" value={dl.repo_id} onChange={(e) => setDl(d => ({ ...d, repo_id: e.target.value }))} />
-                    <label className={styles.fieldLabel}>Filename</label>
-                    <input className={styles.textInput} placeholder="Qwen3.5-0.5B-Instruct-Q4_K_M.gguf" value={dl.filename} onChange={(e) => setDl(d => ({ ...d, filename: e.target.value }))} />
-                    <label className={styles.fieldLabel}>Local dir</label>
-                    <input className={styles.textInput} placeholder="C:/Users/One/.local/models" value={dl.local_dir} onChange={(e) => setDl(d => ({ ...d, local_dir: e.target.value }))} />
+                    <label className={styles.fieldLabel} htmlFor="hf-repo">Repo ID</label>
+                    <input id="hf-repo" className={styles.textInput} placeholder="Qwen/Qwen3.5-0.5B-Instruct-GGUF" value={dl.repo_id} onChange={(e) => setDl(d => ({ ...d, repo_id: e.target.value }))} aria-invalid={!!hfError && dl.repo_id.length > 0} />
+                    <label className={styles.fieldLabel} htmlFor="hf-file">Filename</label>
+                    <input id="hf-file" className={styles.textInput} placeholder="Qwen3.5-0.5B-Instruct-Q4_K_M.gguf" value={dl.filename} onChange={(e) => setDl(d => ({ ...d, filename: e.target.value }))} aria-invalid={!!hfError && dl.filename.length > 0} />
+                    <label className={styles.fieldLabel} htmlFor="hf-dir">Local dir</label>
+                    <input id="hf-dir" className={styles.textInput} placeholder="C:/Users/One/.local/models" value={dl.local_dir} onChange={(e) => setDl(d => ({ ...d, local_dir: e.target.value }))} />
+                    {(hfError || !dl.local_dir) && (
+                      <p className={styles.errorNote}>{hfError ?? `Local dir defaults to ${normalizeLocalDir('')}`}</p>
+                    )}
                     <div className={styles.modelRow}>
-                      <button className={styles.btn} onClick={startDownload} disabled={!dl.repo_id || busy}>
+                      <button className={styles.btn} onClick={() => startDownload('hf')} disabled={!!hfError || busy}>
                         {busy ? 'Starting…' : 'Download from HF'}
                       </button>
                     </div>
@@ -2034,14 +2079,27 @@ function ModelsPage({ onRefresh }: { onRefresh: () => void }) {
                       <span className={styles.cardTitle}>Downloads</span>
                     </div>
                     <div className={styles.modelList}>
-                      {jobs.map((j: any) => (
-                        <div key={j.id} className={`${styles.modelRow} ${styles.jobLogRow}`}>
-                          <div className={`${styles.chip} ${styles.chipQuiet}`}>{j.title}</div>
-                          <div className={`${styles.chip} ${styles.chipQuiet}`}>{j.status}</div>
-                          <div className={styles.modelLogPreview}>{j.logs?.[j.logs.length - 1] ?? ''}</div>
-                          {j.status === 'running' && <button className={styles.btn} onClick={() => refreshJobs()}>Refresh</button>}
-                        </div>
-                      ))}
+                      {jobs.map((j: any) => {
+                        const badge = jobBadge(j)
+                        const badgeClass = badge === 'failed' ? styles.chipErr : badge === 'done' ? styles.chipOk : styles.chipQuiet
+                        return (
+                          <div key={j.id} className={`${styles.modelRow} ${styles.jobLogRow}`}>
+                            <div className={`${styles.chip} ${styles.chipQuiet}`}>{j.title}</div>
+                            <div className={`${styles.chip} ${badgeClass}`} role="status">{badge}</div>
+                            <div className={styles.modelLogPreview}>{j.logs?.[j.logs.length - 1] ?? ''}</div>
+                            {isRunning(j) && <button className={styles.btn} onClick={() => refreshJobs()}>Refresh</button>}
+                            {clearSupported !== false && j.id && (
+                              <button
+                                className={styles.btn}
+                                aria-label={`Clear download ${j.title ?? j.id}`}
+                                onClick={() => clearDownload(String(j.id))}
+                              >
+                                Clear
+                              </button>
+                            )}
+                          </div>
+                        )
+                      })}
                     </div>
                   </div>
                 )}
@@ -2060,13 +2118,30 @@ function ModelsPage({ onRefresh }: { onRefresh: () => void }) {
 function McpPage({
   settings,
   onSaveSettings,
+  onMcpRegistry,
+  onMcpStatusChanged,
 }: {
   settings: AppSettings
   onSaveSettings: (patch: Partial<AppSettings>) => Promise<AppSettings>
+  onMcpRegistry: (names: string[]) => void
+  onMcpStatusChanged: () => void
 }) {
   const [bridge, setBridge] = useState<BridgeHealth>(null)
   const [bridgeCheckedAt, setBridgeCheckedAt] = useState<string | null>(null)
   const [bridgeChecking, setBridgeChecking] = useState(false)
+  const [mcp, setMcp] = useState<McpStatus>(null)
+  const [mcpTools, setMcpTools] = useState<McpToolInfo[]>([])
+  const [mcpCheckedAt, setMcpCheckedAt] = useState<string | null>(null)
+  const [mcpChecking, setMcpChecking] = useState(false)
+  const [busyTarget, setBusyTarget] = useState<string | null>(null)
+  const [controlNote, setControlNote] = useState<string | null>(null)
+  const [proxyCmd, setProxyCmd] = useState(settings.mcpProxyCmd ?? '')
+  const [bridgeCmd, setBridgeCmd] = useState(settings.mcpBridgeCmd ?? '')
+
+  useEffect(() => {
+    setProxyCmd(settings.mcpProxyCmd ?? '')
+    setBridgeCmd(settings.mcpBridgeCmd ?? '')
+  }, [settings.mcpProxyCmd, settings.mcpBridgeCmd])
 
   async function checkBridge() {
     setBridgeChecking(true)
@@ -2075,59 +2150,90 @@ function McpPage({
       const d = await r.json()
       setBridge({ up: !!d.up, tools: typeof d.tools === 'number' ? d.tools : null, note: d.note })
     } catch {
-      setBridge({ up: false, tools: null })
+      setBridge({ up: false, tools: null, note: 'no listener on 127.0.0.1:8765' })
     } finally {
       setBridgeCheckedAt(nowTime())
       setBridgeChecking(false)
     }
   }
-  useEffect(() => {
-    checkBridge()
-    const t = setInterval(checkBridge, 20000)
-    return () => clearInterval(t)
-  }, [])
 
-  const [mcp, setMcp] = useState<McpStatus>(null)
-  const [mcpTools, setMcpTools] = useState<McpToolInfo[]>([])
-  const [mcpCheckedAt, setMcpCheckedAt] = useState<string | null>(null)
-  const [mcpChecking, setMcpChecking] = useState(false)
-
+  // The status call is the source of truth for which PC tools exist. It is
+  // refreshed on every Refresh/Start and pushed into all active chats.
   async function checkMcp() {
     setMcpChecking(true)
+    let nextTools: McpToolInfo[] = []
     try {
       const r = await fetch('/api/mcp/status')
       const d = await r.json()
-      setMcp({
+      const st: McpStatus = {
         enabled: !!d.enabled,
         proxyUp: !!d.proxyUp,
         tools: typeof d.tools === 'number' ? d.tools : null,
         detail: typeof d.detail === 'string' ? d.detail : undefined,
         proxyUrl: typeof d.proxyUrl === 'string' ? d.proxyUrl : undefined,
-      })
+        listener: typeof d.listener === 'boolean' ? d.listener : undefined,
+        port: typeof d.port === 'number' ? d.port : undefined,
+        toolNames: Array.isArray(d.toolNames) ? d.toolNames.map(String) : [],
+        commandConfigured: typeof d.commandConfigured === 'boolean' ? d.commandConfigured : undefined,
+      }
+      setMcp(st)
+      // Populate from the reported upstream names immediately; the tools call
+      // enriches descriptions when the proxy is actually answering.
+      if (d.proxyUp && Array.isArray(d.toolNames)) {
+        nextTools = d.toolNames
+          .map((name: string) => {
+            const def = PC_TOOL_DEFS.find((t) => t.upstream === name)
+            return def ? { name, description: def.desc } : null
+          })
+          .filter((t: McpToolInfo | null): t is McpToolInfo => !!t)
+      }
+      onMcpRegistry(d.proxyUp ? PC_TOOL_DEFS.filter((t) => (d.toolNames ?? []).includes(t.upstream)).map((t) => t.name) : [])
     } catch {
-      setMcp({ enabled: false, proxyUp: false, tools: null })
+      setMcp({ enabled: false, proxyUp: false, tools: null, toolNames: [] })
+      onMcpRegistry([])
     }
     try {
       const r = await fetch('/api/mcp/tools')
       const d = await r.json()
-      setMcpTools(
-        Array.isArray(d.tools)
-          ? d.tools.map((t: { name?: unknown; description?: unknown }) => ({
-              name: String(t.name ?? ''),
-              description: String(t.description ?? ''),
-            }))
-          : [],
-      )
-    } catch {
-      setMcpTools([])
+      const fromProxy: McpToolInfo[] = Array.isArray(d.tools)
+        ? d.tools.map((t: { name?: unknown; description?: unknown }) => ({
+            name: String(t.name ?? ''),
+            description: String(t.description ?? ''),
+          }))
+        : []
+      if (fromProxy.length) nextTools = fromProxy
+    } catch { /* keep the descriptors derived from status */ }
+    setMcpTools(nextTools)
+    setMcpCheckedAt(nowTime())
+    setMcpChecking(false)
+  }
+
+  async function controlMcp(target: 'bridge' | 'proxy', action: 'start' | 'stop') {
+    const key = target + ':' + action
+    setBusyTarget(key)
+    setControlNote(`${action === 'start' ? 'Starting' : 'Stopping'} ${target === 'bridge' ? 'AlterEgo bridge' : 'mcpn-proxy'}…`)
+    try {
+      const r = await fetch('/api/mcp/' + action, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ target }),
+      })
+      const d = await r.json()
+      setControlNote(d.error ?? d.detail ?? `${target} ${action} finished.`)
+    } catch (e) {
+      setControlNote(`Could not reach the app server to ${action} ${target}: ${errText(e)}`)
     } finally {
-      setMcpCheckedAt(nowTime())
-      setMcpChecking(false)
+      setBusyTarget(null)
+      if (target === 'bridge') await checkBridge()
+      else await checkMcp()
+      onMcpStatusChanged()
     }
   }
+
   useEffect(() => {
+    checkBridge()
     checkMcp()
-    const t = setInterval(checkMcp, 20000)
+    const t = setInterval(() => { checkBridge(); checkMcp() }, 20000)
     return () => clearInterval(t)
   }, [])
 
@@ -2135,6 +2241,7 @@ function McpPage({
     <section className={`${styles.pagePanel} glass-fallback`}>
       <div className={styles.pageScroll}>
         <div className={styles.pageInner}>
+          {controlNote && <p className={styles.pageNote} role="status" style={{ marginTop: 0 }}>{controlNote}</p>}
           <div className={styles.card}>
             <div className={styles.cardHead}>
               <span className={styles.cardTitle}>Built-in tools</span>
@@ -2174,9 +2281,20 @@ function McpPage({
           <div className={styles.card}>
             <div className={styles.cardHead}>
               <span className={styles.cardTitle}>AlterEgo Bridge</span>
-              <button className={styles.btn} onClick={checkBridge} disabled={bridgeChecking}>
-                {bridgeChecking ? 'Checking…' : 'Refresh'}
-              </button>
+              <div className={styles.btnRow}>
+                <button className={styles.btn} onClick={checkBridge} disabled={bridgeChecking}>
+                  {bridgeChecking ? 'Checking…' : 'Refresh'}
+                </button>
+                <button className={styles.btn} onClick={() => controlMcp('bridge', 'start')} disabled={!!busyTarget}>
+                  {busyTarget === 'bridge:start' ? 'Starting…' : 'Start'}
+                </button>
+                <button className={styles.btn} onClick={() => controlMcp('bridge', 'start')} disabled={!!busyTarget}>
+                  {busyTarget === 'bridge:start' ? 'Restarting…' : 'Restart'}
+                </button>
+                <button className={styles.btn} onClick={() => controlMcp('bridge', 'stop')} disabled={!!busyTarget}>
+                  {busyTarget === 'bridge:stop' ? 'Stopping…' : 'Stop'}
+                </button>
+              </div>
             </div>
             {bridge === null ? (
               <p className={styles.pageNote}>Checking the bridge on this PC (127.0.0.1:8765)…</p>
@@ -2205,9 +2323,27 @@ function McpPage({
                 {bridge.note && <p className={styles.pageNote}>{bridge.note}</p>}
                 {!bridge.up && (
                   <p className={styles.pageNote}>
-                    The bridge did not answer just now — this is a live check, not a cached state.
+                    No bridge answered on 127.0.0.1:8765 — this is a live check, not a cached state.
                   </p>
                 )}
+                <div className={styles.modelFieldSet}>
+                  <label className={styles.fieldLabel} htmlFor="bridge-cmd">Start command (saved in Settings)</label>
+                  <input
+                    id="bridge-cmd"
+                    className={styles.textInput}
+                    placeholder="C:/path/to/alterego-bridge.exe"
+                    value={bridgeCmd}
+                    onChange={(e) => setBridgeCmd(e.target.value)}
+                    spellCheck={false}
+                  />
+                  <p className={styles.pageNote}>
+                    No bridge script or executable was found under C:\Users\One. Set the full path here to
+                    enable Start/Restart; otherwise the card reports the probe result honestly.
+                  </p>
+                  <button className={styles.btn} onClick={() => onSaveSettings({ mcpBridgeCmd: bridgeCmd })}>
+                    Save command
+                  </button>
+                </div>
               </>
             )}
           </div>
@@ -2215,9 +2351,20 @@ function McpPage({
           <div className={styles.card}>
             <div className={styles.cardHead}>
               <span className={styles.cardTitle}>MCP3 proxy</span>
-              <button className={styles.btn} onClick={checkMcp} disabled={mcpChecking}>
-                {mcpChecking ? 'Checking…' : 'Refresh'}
-              </button>
+              <div className={styles.btnRow}>
+                <button className={styles.btn} onClick={checkMcp} disabled={mcpChecking}>
+                  {mcpChecking ? 'Checking…' : 'Refresh'}
+                </button>
+                <button className={styles.btn} onClick={() => controlMcp('proxy', 'start')} disabled={!!busyTarget}>
+                  {busyTarget === 'proxy:start' ? 'Starting…' : 'Start'}
+                </button>
+                <button className={styles.btn} onClick={() => controlMcp('proxy', 'start')} disabled={!!busyTarget}>
+                  {busyTarget === 'proxy:start' ? 'Restarting…' : 'Restart'}
+                </button>
+                <button className={styles.btn} onClick={() => controlMcp('proxy', 'stop')} disabled={!!busyTarget}>
+                  {busyTarget === 'proxy:stop' ? 'Stopping…' : 'Stop'}
+                </button>
+              </div>
             </div>
             <p className={styles.pageNote}>
               The model's PC tools (pc_list_dir, pc_read_file, pc_search_files, pc_file_info) reach this PC
@@ -2236,6 +2383,10 @@ function McpPage({
                         {mcp.proxyUp ? 'UP' : 'DOWN'}
                       </span>
                     </dd>
+                  </div>
+                  <div className={styles.kvRow}>
+                    <dt>Port listener</dt>
+                    <dd className={styles.mono}>{mcp.listener === undefined ? '—' : mcp.listener ? `yes (${mcp.port ?? 8090})` : `no listener (${mcp.port ?? 8090})`}</dd>
                   </div>
                   <div className={styles.kvRow}>
                     <dt>Proxy URL</dt>
@@ -2286,6 +2437,24 @@ function McpPage({
                     down, the PC tools are not offered to the model.
                   </p>
                 )}
+                <div className={styles.modelFieldSet}>
+                  <label className={styles.fieldLabel} htmlFor="proxy-cmd">Start command (saved in Settings)</label>
+                  <input
+                    id="proxy-cmd"
+                    className={styles.textInput}
+                    placeholder="C:/path/to/mcpn-proxy.exe"
+                    value={proxyCmd}
+                    onChange={(e) => setProxyCmd(e.target.value)}
+                    spellCheck={false}
+                  />
+                  <p className={styles.pageNote}>
+                    No mcpn-proxy script or executable was found under C:\Users\One. Set the full path here
+                    to enable Start/Restart; Start returns a clear error until a command is configured.
+                  </p>
+                  <button className={styles.btn} onClick={() => onSaveSettings({ mcpProxyCmd: proxyCmd })}>
+                    Save command
+                  </button>
+                </div>
               </>
             )}
           </div>
@@ -2473,6 +2642,39 @@ function SettingsPage({
 
           <div className={styles.card}>
             <div className={styles.cardHead}>
+              <span className={styles.cardTitle}>MCP start commands</span>
+            </div>
+            <p className={styles.pageNote}>
+              Neither mcpn-proxy nor an AlterEgo bridge executable was found on this host. Paste a full local
+              path here to enable Start/Restart on the MCP page; the server launches it only on 127.0.0.1.
+            </p>
+            <label className={styles.fieldLabel} htmlFor="settings-proxy-cmd">mcpn-proxy command (port 8090)</label>
+            <input
+              id="settings-proxy-cmd"
+              className={styles.textInput}
+              value={form.mcpProxyCmd ?? ''}
+              onChange={(e) => edit('mcpProxyCmd', e.target.value)}
+              placeholder="C:/path/to/mcpn-proxy.exe"
+              spellCheck={false}
+            />
+            <label className={styles.fieldLabel} htmlFor="settings-bridge-cmd">AlterEgo bridge command (port 8765)</label>
+            <input
+              id="settings-bridge-cmd"
+              className={styles.textInput}
+              value={form.mcpBridgeCmd ?? ''}
+              onChange={(e) => edit('mcpBridgeCmd', e.target.value)}
+              placeholder="C:/path/to/alterego-bridge.exe"
+              spellCheck={false}
+            />
+            <div className={styles.btnRow}>
+              <button className={styles.btn} onClick={save} disabled={!dirty}>
+                Save MCP commands
+              </button>
+            </div>
+          </div>
+
+          <div className={styles.card}>
+            <div className={styles.cardHead}>
               <span className={styles.cardTitle}>Chat</span>
             </div>
             <label className={styles.fieldLabel} htmlFor="brief">
@@ -2534,7 +2736,7 @@ function SettingsPage({
 
 /* ================= attachment cards ================= */
 
-function AttCards({ list, live }: { list: AttMeta[]; live: Attachment[] }) {
+function AttCards({ list, live }: { list: AttMeta[]; live: { id: string; url?: string }[] }) {
   const shown = list.slice(0, 20)
   return (
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: list.length ? 8 : 0 }}>

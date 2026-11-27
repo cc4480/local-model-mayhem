@@ -175,6 +175,14 @@ function renderLoop9bFields() {
     return `<div class="field"><label>${label}</label><input data-loop9b="${id}" type="${f.type === 'number' ? 'number' : 'text'}" value="${esc(f.default || '')}" placeholder="${esc(f.placeholder || '')}"></div>`;
   }).join('');
   $('#loop9b-cmd-note').textContent = `${spec.path} — ${spec.note}`;
+  // Extra arguments: build.sh starts clean; only the bench scripts get the MTP flags.
+  const extra = $('#form-loop9b [name="extra_args"]');
+  if (extra) {
+    if (sid === 'build') extra.value = '';
+    else if (sid === 'bench_chozen' || sid === 'bench_multiturn') {
+      extra.value = '--spec-type draft-mtp --spec-draft-n-max 2';
+    }
+  }
 }
 $('#loop9b-command').addEventListener('change', renderLoop9bFields);
 
@@ -305,9 +313,25 @@ $('#form-service-chat').addEventListener('submit', e => {
 });
 
 function renderChat() {
-  $('#chat-transcript').textContent = chatHistory.length
-    ? chatHistory.map(m => `${m.role === 'user' ? 'You' : 'Assistant'}: ${m.content}`).join('\n\n')
-    : 'No messages yet.';
+  const el = $('#chat-transcript');
+  if (!el) return;
+  if (!chatHistory.length) { el.textContent = 'No messages yet.'; return; }
+  el.innerHTML = '';
+  for (const msg of chatHistory) {
+    const role = ['user', 'assistant', 'tool', 'error'].includes(msg.role) ? msg.role : 'tool';
+    const label = {user: 'You', assistant: 'Assistant', tool: 'Tool', error: 'Error'}[role];
+    const row = document.createElement('div');
+    row.className = 'chat-line chat-' + role;
+    const who = document.createElement('span');
+    who.className = 'chat-who';
+    who.textContent = label + ': ';
+    const body = document.createElement('span');
+    body.className = 'chat-text';
+    body.textContent = msg.content;
+    row.append(who, body);
+    el.appendChild(row);
+  }
+  el.scrollTop = el.scrollHeight;
 }
 $('#btn-clear-chat').addEventListener('click', () => { chatHistory = []; renderChat(); });
 $('#btn-models').addEventListener('click', async () => {
@@ -382,6 +406,27 @@ $('#btn-help').addEventListener('click', () => {
 // ---------- jobs ----------
 function setLog(text) { $('#job-log').textContent = text; $('#result-wrap').classList.add('hidden'); }
 
+function logKind(line) {
+  const s = String(line).trim();
+  if (/\b(?:error|exception|traceback|failed)\b/i.test(s) || /^\[exited rc=[1-9]/.test(s)) return 'error';
+  if (/^\[stderr\]/i.test(s) || /^(?:warn|warning)\b/i.test(s)) return 'tool';
+  if (/^\$ /.test(s) || /^(?:env|cwd|GGUF validated|Downloading|Pulling)/.test(s)) return 'tool';
+  if (/^(?:you|user):/i.test(s)) return 'user';
+  if (/^(?:assistant|model):/i.test(s)) return 'assistant';
+  return 'plain';
+}
+
+function renderLogLines(el, lines) {
+  el.textContent = '';
+  for (const line of lines) {
+    const span = document.createElement('span');
+    span.className = 'log-line log-' + logKind(line);
+    span.textContent = line;
+    el.appendChild(span);
+    el.appendChild(document.createTextNode('\n'));
+  }
+}
+
 async function refreshJobs() {
   const jobs = await (await fetch('/api/jobs')).json();
   const sel = $('#job-select');
@@ -395,19 +440,28 @@ async function refreshJobs() {
 async function refreshJob() {
   if (!selectedJob) return;
   const job = await (await fetch('/api/job/' + encodeURIComponent(selectedJob))).json();
-  if (job.error) return setLog(job.error);
-  const status = $('#job-status');
-  status.className = 'status ' + job.status;
-  status.textContent = job.status;
-  if (job.kind === 'service-chat' && (job.status === 'queued' || job.status === 'running')) {
-    const ready = (job.logs || []).some(line => /\bReady\b/.test(line));
-    status.textContent = ready ? 'Ready' : 'Starting / Loading weights into RAM...';
-    status.className = 'status ' + (ready ? 'running' : 'starting');
+  if (job.error) {
+    setLog(String(job.error));
+    if (job.kind === 'service-chat' && pendingChat) {
+      chatHistory.push({ role: 'user', content: pendingChat });
+      chatHistory.push({ role: 'error', content: String(job.error) });
+      pendingChat = null;
+      renderChat();
+    }
+    return;
   }
+  const status = $('#job-status');
+  const chatActive = job.kind === 'service-chat' && (job.status === 'queued' || job.status === 'running');
+  const ready = chatActive && (job.logs || []).some(line => /\bReady\b/.test(line));
+  status.className = 'status ' + (chatActive ? (ready ? 'ready chip-ready' : 'starting') : job.status);
+  status.dataset.state = chatActive ? (ready ? 'ready' : 'starting') : '';
+  status.textContent = chatActive ? (ready ? 'Ready' : 'Starting / Loading weights into RAM...') : job.status;
+  const typing = $('#chat-typing');
+  if (typing) typing.classList.toggle('hidden', !chatActive);
   $('#job-title').textContent = job.title || '';
   const log = $('#job-log');
   const atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 40;
-  log.textContent = job.logs.length ? job.logs.join('\n') : '(no output yet)';
+  renderLogLines(log, job.logs.length ? job.logs : ['(no output yet)']);
   if (atBottom) log.scrollTop = log.scrollHeight;
   if (job.result != null) {
     $('#result-wrap').classList.remove('hidden');
@@ -428,6 +482,7 @@ async function refreshJob() {
   }
   if (job.kind === 'service-chat' && job.status === 'error' && pendingChat) {
     chatHistory.push({ role: 'user', content: pendingChat });
+    chatHistory.push({ role: 'error', content: 'Chat job ended without a response.' });
     pendingChat = null;
     renderChat();
   }
@@ -452,6 +507,65 @@ $('#btn-copy').addEventListener('click', async () => {
   catch (e) { $('#btn-copy').textContent = 'Copy failed'; }
   setTimeout(() => { $('#btn-copy').textContent = 'Copy'; }, 1200);
 });
+
+// ---------- Local Models app lifecycle (127.0.0.1:3210) ----------
+let localStudioBusy = false;
+
+function localStudioBadge(state, data = {}) {
+  const el = $('#local-models-status');
+  if (!el) return;
+  const reason = (data && data.error) || 'unknown error';
+  let text = 'Stopped', tone = 'idle';
+  if (state === 'starting') { text = 'Starting...'; tone = 'starting'; }
+  else if (state === 'running') { text = 'Running on 127.0.0.1:3210'; tone = 'ready'; }
+  else if (state === 'error') { text = 'Error: ' + reason; tone = 'error'; }
+  el.textContent = text;
+  el.className = 'frame-status frame-status-' + tone;
+  el.title = state === 'running'
+    ? (data.logs || []).slice(-5).join('\n') || 'Upstream answering'
+    : reason;
+}
+
+async function localStudioAPI(path, method = 'GET') {
+  const response = await fetch(path, method === 'POST' ? { method: 'POST' } : undefined);
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.json();
+}
+
+async function refreshLocalStudio() {
+  if (localStudioBusy) return;
+  try {
+    const info = await localStudioAPI('/api/local-studio/status');
+    localStudioBadge(info.state, info);
+  } catch (e) { localStudioBadge('error', { error: e.message }); }
+}
+
+const btnReloadStudio = $('#btn-local-models-reload');
+if (btnReloadStudio) btnReloadStudio.addEventListener('click', async () => {
+  localStudioBusy = true;
+  localStudioBadge('starting');
+  try {
+    let info = await localStudioAPI('/api/local-studio/status');
+    if (!info.running) info = await localStudioAPI('/api/local-studio/start', 'POST');
+    for (let i = 0; i < 40 && !info.running && info.state !== 'error'; i++) {
+      await new Promise(resolve => setTimeout(resolve, 500));
+      info = await localStudioAPI('/api/local-studio/status');
+    }
+    if (info.running) {
+      localStudioBadge('running', info);
+      const frame = $('#local-models-frame');
+      if (frame) frame.src = '/local-models/?t=' + Date.now();
+    } else {
+      localStudioBadge('error', info);
+    }
+  } catch (e) {
+    localStudioBadge('error', { error: e.message });
+  } finally {
+    localStudioBusy = false;
+  }
+});
+setInterval(refreshLocalStudio, 3000);
+refreshLocalStudio();
 
 loadInfo().then(() => refreshJobs());
 setInterval(refreshJob, 900);

@@ -30,6 +30,7 @@ from service_health import (
 from model_manager import (
     iso_ts, scan_local_models, list_ollama, ollama_pull, hf_download,
 )
+from local_studio import studio
 
 REPO = Path(__file__).resolve().parent.parent
 SRC = REPO / "air_llm"
@@ -76,6 +77,8 @@ class Job:
 
     def finish(self, result=None, error=None, status="done"):
         with self.lock:
+            if error is not None and status == "done":
+                status = "error"  # a failed job must never remain "running"/"done"
             self.result = result
             self.error = error
             self.status = status
@@ -557,16 +560,23 @@ def discover_gguf(limit=40):
 
 
 def run_gguf(job: Job, cfg: dict):
+    """One-shot llama-cli inference — never routed through llama-server /health.
+
+    This is a local CLI process, not a persistent HTTP service: server readiness
+    (wait_for_ready / watch_exit) applies only to the Serve manager.
+    """
     cli = Path((cfg.get("llama_cli") or "").strip()) if cfg.get("llama_cli") else discover_llama_cli()
     if not cli or not cli.is_file():
         raise FileNotFoundError("llama-cli.exe not found. Install a llama.cpp build or set its path.")
     model = (cfg.get("gguf_model") or "").strip()
     if not model:
         raise ValueError("A GGUF model path is required.")
-    if not Path(model).is_file():
-        raise FileNotFoundError(model)
 
-    cmd = [str(cli), "-m", model, "-st", "--log-disable"]
+    # Fail fast on missing/empty/non-GGUF files before spawning the CLI.
+    info = validate_gguf(model)
+    job.log(f"GGUF validated: {info['path']} ({info['size_bytes']:,} bytes)")
+
+    cmd = [str(cli), "-m", model, "-st"]  # no --log-disable: keep stderr/stdout visible
     prompt = cfg.get("prompt", "")
     cmd += ["-p", prompt]
     sys_prompt = (cfg.get("system_prompt") or "").strip()
@@ -609,22 +619,40 @@ def run_gguf(job: Job, cfg: dict):
     env["PYTHONUNBUFFERED"] = "1"
     proc = subprocess.Popen(
         cmd, cwd=str(cli.parent), env=env,
-        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         text=True, bufsize=1, errors="replace",
     )
     job.proc = proc
-    lines: list[str] = []
-    assert proc.stdout is not None
-    for line in proc.stdout:
-        line = line.rstrip("\r\n")
-        lines.append(line)
-        job.log(line)
-    rc = proc.wait()
-    job.proc = None
 
-    import re
-    ansi = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
-    clean = [ansi.sub("", l) for l in lines]
+    # Pump both pipes concurrently so a chatty stderr cannot deadlock stdout.
+    out_lines: list[str] = []
+
+    def _pump(stream, tag: str) -> None:
+        if stream is None:
+            return
+        for raw in stream:
+            line = raw.rstrip()
+            if tag == "stdout":
+                out_lines.append(line)
+            job.log(f"[{tag}] {line}")
+
+    pumps = [
+        threading.Thread(target=_pump, args=(proc.stdout, "stdout"), daemon=True),
+        threading.Thread(target=_pump, args=(proc.stderr, "stderr"), daemon=True),
+    ]
+    for thread in pumps:
+        thread.start()
+    rc = proc.wait()
+    for thread in pumps:
+        thread.join(timeout=10)
+    job.proc = None
+    if rc != 0:
+        job.log(f"ERROR: llama-cli exited with code {rc}; see [stderr] lines above for details.")
+    else:
+        job.log("llama-cli finished with exit code 0")
+
+    ansi = re.compile(chr(27) + r"\[[0-9;?]*[A-Za-z]")
+    clean = [ansi.sub("", l) for l in out_lines]
     starts = [i for i, l in enumerate(clean) if l.lstrip().startswith("> ")]
     if starts:
         tail = clean[starts[-1] + 1:]
@@ -890,6 +918,21 @@ def _bash_arg(value, field_name: str) -> str:
     return str(value)
 
 
+LOOP9B_WORK_DEFAULT = "/c/Users/One/src/loop9b-work"
+
+
+def _loop9b_work_dir(value) -> str:
+    """Normalise a work directory to the MSYS path bash scripts expect."""
+    raw = str(value or "").strip()
+    if raw.startswith("~"):
+        raw = "/c/Users/One" + raw[1:]
+    if raw in ("", "/c/Users/One", "/c/Users/One/"):
+        return LOOP9B_WORK_DEFAULT
+    if raw.endswith("/src/loop9b-work"):
+        return LOOP9B_WORK_DEFAULT
+    return raw
+
+
 def run_loop9b(job: Job, cfg: dict):
     sid = cfg.get("command")
     spec = LOOP9B_COMMANDS.get(sid)
@@ -916,12 +959,27 @@ def run_loop9b(job: Job, cfg: dict):
             env[field["n"]] = str(value).strip()
         else:
             cmd.append(str(value).strip())
+    # Loop9B turbo env: always present, with safe defaults and ~ expansion.
+    env["TARGET"] = str(values.get("TARGET") or env.get("TARGET") or "master").strip()
+    work_dir = _loop9b_work_dir(
+        values.get("WORK") or values.get("WORK_DIR")
+        or env.get("WORK") or env.get("WORK_DIR") or LOOP9B_WORK_DEFAULT
+    )
+    env["WORK_DIR"] = work_dir
+    if "WORK" in env or values.get("WORK"):
+        env["WORK"] = work_dir
+    env["LLAMA_SENSENOVA_FUSED_MHC"] = str(
+        values.get("LLAMA_SENSENOVA_FUSED_MHC")
+        or env.get("LLAMA_SENSENOVA_FUSED_MHC") or "1"
+    ).strip()
     extra = (cfg.get("extra_args") or "").strip()
     if extra:
         cmd.extend(shlex.split(extra))
     if spec["kind"] == "bash":
         # Keep /c/... script path intact; MSYS otherwise converts it and bash loses it.
         env["MSYS_NO_PATHCONV"] = "1"
+    for key in ("TARGET", "WORK_DIR", "LLAMA_SENSENOVA_FUSED_MHC"):
+        job.log(f"env {key}={env[key]}")
     job.log("$ " + " ".join(shlex.quote(a) for a in cmd))
     job.log("cwd: " + cwd)
     proc = subprocess.Popen(cmd, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
@@ -1239,6 +1297,38 @@ def api_model_downloads():
     return jsonify({"downloads": _model_download_jobs()})
 
 
+@app.delete("/api/model/downloads/<job_id>")
+def api_model_download_remove(job_id):
+    """Remove one download job from the in-memory job list."""
+    with JOBS_LOCK:
+        job = JOBS.get(job_id)
+        if not job or job.kind != "model_download":
+            return jsonify({"error": "unknown download job"}), 404
+        if job.proc and job.proc.poll() is None:
+            job.proc.terminate()
+        JOBS.pop(job_id, None)
+    return jsonify({"ok": True, "removed": job_id})
+
+
+@app.post("/api/model/downloads/clear")
+def api_model_downloads_clear():
+    """Clear all download jobs (or just `id` / `job_id` when supplied)."""
+    cfg = request.get_json(silent=True) or {}
+    job_id = str(cfg.get("id") or cfg.get("job_id") or "").strip()
+    if job_id:
+        return api_model_download_remove(job_id)
+    removed: list[str] = []
+    with JOBS_LOCK:
+        for jid, job in list(JOBS.items()):
+            if job.kind != "model_download":
+                continue
+            if job.proc and job.proc.poll() is None:
+                job.proc.terminate()
+            JOBS.pop(jid, None)
+            removed.append(jid)
+    return jsonify({"ok": True, "removed": removed})
+
+
 def ollama_test() -> dict:
     """Probe the local Ollama HTTP API and return connectivity + model count."""
     base = os.environ.get("OLLAMA_BASE", "http://127.0.0.1:11434").rstrip("/")
@@ -1268,6 +1358,22 @@ def api_ollama_test():
     base = str(cfg.get("base") or os.environ.get("OLLAMA_BASE", "http://127.0.0.1:11434")).rstrip("/")
     os.environ["OLLAMA_BASE"] = base
     return jsonify(ollama_test())
+
+
+# -------------------------------------------------- local-models process manager
+@app.get("/api/local-studio/status")
+def api_local_studio_status():
+    return jsonify(studio.status())
+
+
+@app.post("/api/local-studio/start")
+def api_local_studio_start():
+    return jsonify(studio.start())
+
+
+@app.post("/api/local-studio/stop")
+def api_local_studio_stop():
+    return jsonify(studio.stop())
 
 
 # ------------------------------------------------------ local-models reverse proxy
