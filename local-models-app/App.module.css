@@ -411,6 +411,45 @@
   color: var(--fg-faint);
 }
 
+.modelSwitchBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  margin-top: 2px;
+  margin-left: -4px;
+  padding: 2px 4px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg-faint);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+  transition: color 160ms var(--ease), background 160ms var(--ease), border-color 160ms var(--ease);
+}
+.modelSwitchBtn span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.modelSwitchBtn svg {
+  flex: 0 0 12px;
+  width: 12px;
+  height: 12px;
+  opacity: 0.65;
+  transition: transform 160ms var(--ease), opacity 160ms var(--ease);
+}
+.modelSwitchBtn:hover {
+  color: var(--fg);
+  background: rgba(34, 197, 94, 0.08);
+  border-color: rgba(34, 197, 94, 0.28);
+}
+.modelSwitchBtn:hover svg { opacity: 1; transform: translateY(1px); }
+.modelSwitchBtn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
 .chip {
   display: inline-flex;
   align-items: center;

@@ -4,6 +4,8 @@ import styles from './App.module.css'
 import MessageThread from './components/MessageThread'
 import JumpToLatest from './components/JumpToLatest'
 import PromptSuggestions from './components/PromptSuggestions'
+import ModelSwitcher from './components/ModelSwitcher'
+import type { ModelChoice } from './components/ModelSwitcher'
 import {
   sanitizeOllamaModel,
   ollamaModelError,
@@ -715,6 +717,10 @@ export default function App() {
   const [tps, setTps] = useState<number | null>(null)
   const [dragOver, setDragOver] = useState(false)
   const [atBottom, setAtBottom] = useState(true)
+  const [modelSwitchOpen, setModelSwitchOpen] = useState(false)
+  const [modelChoices, setModelChoices] = useState<ModelChoice[]>([])
+  const [switchBusy, setSwitchBusy] = useState(false)
+  const [switchNote, setSwitchNote] = useState<string | null>(null)
   const [searchOpen, setSearchOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const [highlight, setHighlight] = useState<{ convId: string; msgIndex: number } | null>(null)
@@ -773,6 +779,54 @@ export default function App() {
       setProps(null)
     }
   }
+  async function refreshModelChoices() {
+    try {
+      const r = await fetch('/api/panel/api/models')
+      const d = await r.json()
+      const local = Array.isArray(d.local) ? d.local : []
+      const choices: ModelChoice[] = local
+        .filter((m: any) => String(m.path || '').toLowerCase().endsWith('.gguf'))
+        .map((m: any) => ({ name: String(m.name || m.path), path: String(m.path), size: m.size ? String(m.size) : undefined }))
+      const current = settings.engineModel
+      if (current && !choices.some((m) => m.path === current)) {
+        choices.unshift({ name: current.split(/[\\/]/).pop() || current, path: current, size: 'configured' })
+      }
+      setModelChoices(choices)
+    } catch {
+      setModelChoices([])
+    }
+  }
+
+  async function switchModel(model: ModelChoice) {
+    if (switchBusy || model.path === settings.engineModel) return
+    setSwitchBusy(true)
+    setSwitchNote('Saving model setting…')
+    try {
+      const save = await fetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ engineModel: model.path }),
+      })
+      if (!save.ok) throw new Error('could not save engineModel')
+      setSettings((prev) => ({ ...prev, engineModel: model.path }))
+      setSwitchNote('Restarting llama.cpp and loading weights into RAM…')
+      const r = await fetch('/api/engine/restart', { method: 'POST' })
+      const d = await r.json()
+      if (!d.ok) throw new Error(d.error || 'engine restart failed')
+      await loadModels()
+      await loadProps()
+      setSwitchNote(`Loaded ${model.name}`)
+      window.setTimeout(() => {
+        setModelSwitchOpen(false)
+        setSwitchNote(null)
+        setSwitchBusy(false)
+      }, 700)
+    } catch (e: any) {
+      setSwitchNote('Switch failed: ' + String(e?.message ?? e))
+      setSwitchBusy(false)
+    }
+  }
+
   async function loadSettings() {
     try {
       const r = await fetch('/api/settings')
@@ -1497,7 +1551,18 @@ export default function App() {
               <div className={styles.title}>
                 {view === 'chat' ? 'LOCAL MODELS' : view === 'tools' ? 'TOOLS' : view === 'models' ? 'MODELS' : view === 'mcp' ? 'MCP' : 'SETTINGS'}
               </div>
-              <div className={styles.modelName}>{models[0]?.id ?? '—'}</div>
+              <button
+                type="button"
+                className={styles.modelSwitchBtn}
+                onClick={() => { setModelSwitchOpen(true); setSwitchNote(null); void refreshModelChoices() }}
+                title="Switch the loaded GGUF model"
+                aria-haspopup="dialog"
+              >
+                <span>{models[0]?.id ?? '—'}</span>
+                <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+                  <path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </button>
             </div>
             {registry.length > 0 && (
               <div className={styles.chip}>
@@ -1510,6 +1575,14 @@ export default function App() {
               <span className={`${styles.dot} ${engineUp === null ? '' : engineUp ? styles.dotUp : styles.dotDown}`} />
               {engineUp === null ? 'checking…' : engineUp ? 'llama.cpp live' : 'engine down'}
             </div>
+            <button
+              className={styles.btn}
+              onClick={() => { setModelSwitchOpen(true); setSwitchNote(null); void refreshModelChoices() }}
+              title="Switch the loaded GGUF model"
+              aria-haspopup="dialog"
+            >
+              Switch
+            </button>
             <button className={styles.btn} onClick={newChat}>
               New chat
             </button>
@@ -1731,6 +1804,17 @@ export default function App() {
           )}
         </div>
       </div>
+
+      <ModelSwitcher
+        open={modelSwitchOpen}
+        onClose={() => { if (!switchBusy) { setModelSwitchOpen(false); setSwitchNote(null) } }}
+        models={modelChoices}
+        currentPath={settings.engineModel}
+        busy={switchBusy}
+        note={switchNote}
+        onSelect={switchModel}
+        onRefresh={() => { void refreshModelChoices() }}
+      />
 
       {/* ---------- conversation context menu (plane 3) ---------- */}
       {menu && (
