@@ -1446,6 +1446,9 @@ _CSS_URL_RE = re.compile(r"""(?i)(url\(\s*["']?)/""")
 def _rewrite_local_models_body(text: str, kind: str) -> str:
     """Rebase absolute paths in the Node app's HTML/JS/CSS onto the proxy."""
     if kind == "html":
+        # Rewrite absolute URLs BEFORE inserting the <base> tag; otherwise the
+        # inserter's own href="/local-models/" gets prefixed a second time.
+        text = _HTML_ATTR_RE.sub(lambda m: m.group(1) + m.group(2) + LOCAL_MODELS_PREFIX + "/", text)
         # <base> keeps relative asset URLs inside /local-models/; the shim
         # handles fetch/XHR/EventSource for URLs built at runtime.
         text = re.sub(
@@ -1454,7 +1457,6 @@ def _rewrite_local_models_body(text: str, kind: str) -> str:
             text,
             count=1,
         )
-        text = _HTML_ATTR_RE.sub(lambda m: m.group(1) + m.group(2) + LOCAL_MODELS_PREFIX + "/", text)
     elif kind == "js":
         text = _JS_PATH_RE.sub(lambda m: m.group(1) + LOCAL_MODELS_PREFIX + "/" + m.group(2), text)
     elif kind == "css":

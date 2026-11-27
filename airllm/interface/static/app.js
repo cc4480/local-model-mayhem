@@ -532,11 +532,20 @@ async function localStudioAPI(path, method = 'GET') {
   return response.json();
 }
 
+function loadLocalStudioFrame() {
+  const frame = $('#local-models-frame');
+  if (!frame) return;
+  const current = frame.getAttribute('src') || '';
+  if (current && current !== 'about:blank') return;
+  frame.src = '/local-models/?t=' + Date.now();
+}
+
 async function refreshLocalStudio() {
   if (localStudioBusy) return;
   try {
     const info = await localStudioAPI('/api/local-studio/status');
     localStudioBadge(info.state, info);
+    if (info.running) loadLocalStudioFrame();
   } catch (e) { localStudioBadge('error', { error: e.message }); }
 }
 
