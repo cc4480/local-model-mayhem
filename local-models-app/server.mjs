@@ -1,0 +1,562 @@
+// Local Models — standalone server.
+// Serves the built UI and proxies to the llama.cpp server running on this PC.
+// Zero dependencies: plain Node http + child_process. Engine base is
+// configurable so the same app works with the most recent llama.cpp build or
+// the Loop-9B build — whichever llama-server is live on LLAMA_PORT.
+//
+// v4 additions:
+// - settings.json beside this file (KV cache type, system brief, tool
+//   toggles, max tool rounds, engine launch config) via GET/POST /api/settings
+// - GET /api/engine/props      → proxy of the engine's /props
+// - GET /api/bridge/health     → live health call to the AlterEgo bridge
+// - GET/POST /api/engine/models* → router-mode /models passthrough (may not
+//   answer in single-model mode — the UI shows that honestly)
+// - POST /api/engine/restart   → explicit, user-triggered engine restart that
+//   applies the KV cache type as -ctk/-ctv launch flags. Never automatic.
+import http from 'node:http'
+import { readFile, writeFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { execFile, spawn } from 'node:child_process'
+import { extname, join, normalize } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { mcpListTools, mcpCallTool } from './mcp3-client.mjs'
+
+const PORT = Number(process.env.PORT || 3210)
+const LLAMA_BASE = process.env.LLAMA_BASE || 'http://127.0.0.1:8080'
+const BRIDGE_BASE = process.env.BRIDGE_BASE || 'http://127.0.0.1:8765'
+// Flask panel is an internal API service only. The React shell owns the UI;
+// /api/panel/<path> is a transparent reverse proxy to it.
+const PANEL_BASE = process.env.PANEL_BASE || 'http://127.0.0.1:8770'
+const ROOT = fileURLToPath(new URL('.', import.meta.url))
+const DIST = join(ROOT, 'dist')
+const SETTINGS_FILE = join(ROOT, 'settings.json')
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.json': 'application/json',
+  '.ico': 'image/x-icon',
+  '.png': 'image/png',
+  '.woff2': 'font/woff2',
+}
+
+/* ---------------- settings ---------------- */
+
+const KV_TYPES = ['f16', 'f8_e4m3', 'q8_0', 'q4_0']
+
+const DEFAULT_BRIEF = [
+  "You are a local assistant running on the user's own machine. Answer directly and usefully.",
+  '',
+  'When files are attached, you have READ-ONLY tools to inspect them — you cannot modify anything.',
+  'To call a tool, end your reply with exactly one line in this form and nothing after it (your native <tool_call> format is also accepted):',
+  'TOOL: read_file {"path": "src/auth.ts", "start": 0, "tokens": 10000}',
+  'Rules: never invent file contents — read first, then answer from what you read, naming the files you used. If a file is not text, say you cannot read its contents.',
+].join('\n')
+
+const DEFAULT_SETTINGS = {
+  kvCacheType: 'f16',
+  systemBrief: DEFAULT_BRIEF,
+  toolToggles: { list_files: true, read_file: true, search: true },
+  maxToolRounds: 6,
+  engineExe: 'C:\\Users\\One\\Desktop\\LLAMA.CPPUPGRADE_ALL\\implementation\\vendor\\llama-b12810\\llama-server.exe',
+  engineModel: 'C:\\Users\\One\\Desktop\\LLAMA.CPPUPGRADE_ALL\\models\\qwen2.5-0.5b-instruct-q4_k_m.gguf',
+  engineArgs: '',
+  enginePort: 8080,
+  // Setup 2026-11-21 (Carlos): input slices are 10k tokens; output is uncapped
+  // ("whatever it is") — 32,768 ctx = a full 10k slice + brief/history + ~20k of answer room.
+  engineCtx: 32768,
+  mcp3Enabled: true,
+  mcp3ProxyUrl: 'http://127.0.0.1:8090',
+  mcp3TokenFile: '',
+  mcp3Tools: ['list_dir', 'read_file', 'read_file_range', 'search_files', 'file_info'],
+}
+
+let settingsCache = null
+
+async function loadSettings() {
+  if (settingsCache) return settingsCache
+  let saved = {}
+  try {
+    if (existsSync(SETTINGS_FILE)) saved = JSON.parse(await readFile(SETTINGS_FILE, 'utf8'))
+  } catch {
+    saved = {}
+  }
+  settingsCache = sanitizeSettings({ ...DEFAULT_SETTINGS, ...saved })
+  return settingsCache
+}
+
+function sanitizeSettings(s, base = DEFAULT_SETTINGS) {
+  const out = { ...base, toolToggles: { ...base.toolToggles } }
+  if (KV_TYPES.includes(s.kvCacheType)) out.kvCacheType = s.kvCacheType
+  if (typeof s.systemBrief === 'string') out.systemBrief = s.systemBrief.slice(0, 20000)
+  if (s.toolToggles && typeof s.toolToggles === 'object') {
+    for (const k of ['list_files', 'read_file', 'search']) {
+      if (typeof s.toolToggles[k] === 'boolean') out.toolToggles[k] = s.toolToggles[k]
+    }
+  }
+  if (Number.isFinite(s.maxToolRounds)) out.maxToolRounds = Math.min(12, Math.max(0, Math.round(s.maxToolRounds)))
+  if (typeof s.engineExe === 'string' && s.engineExe) out.engineExe = s.engineExe.slice(0, 500)
+  if (typeof s.engineModel === 'string' && s.engineModel) out.engineModel = s.engineModel.slice(0, 1000)
+  if (typeof s.engineArgs === 'string') out.engineArgs = s.engineArgs.slice(0, 1000)
+  if (Number.isFinite(s.enginePort)) out.enginePort = Math.min(65535, Math.max(1, Math.round(s.enginePort)))
+  // Floor 16,384: a 10k-token input slice must always fit with room to answer.
+  if (Number.isFinite(s.engineCtx)) out.engineCtx = Math.min(4194304, Math.max(16384, Math.round(s.engineCtx)))
+  if (typeof s.mcp3Enabled === 'boolean') out.mcp3Enabled = s.mcp3Enabled
+  if (typeof s.mcp3ProxyUrl === 'string' && s.mcp3ProxyUrl) out.mcp3ProxyUrl = s.mcp3ProxyUrl.slice(0, 500).replace(/\/+$/, '')
+  if (typeof s.mcp3TokenFile === 'string') out.mcp3TokenFile = s.mcp3TokenFile.slice(0, 1000)
+  if (Array.isArray(s.mcp3Tools)) out.mcp3Tools = s.mcp3Tools.filter((t) => typeof t === 'string' && t).slice(0, 50)
+  return out
+}
+
+async function saveSettings(next, base) {
+  settingsCache = sanitizeSettings(next, base)
+  await writeFile(SETTINGS_FILE, JSON.stringify(settingsCache, null, 2), 'utf8')
+  return settingsCache
+}
+
+/* ---------------- helpers ---------------- */
+
+function sendJson(res, code, obj) {
+  const body = JSON.stringify(obj)
+  res.writeHead(code, { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) })
+  res.end(body)
+}
+
+async function readBody(req) {
+  const chunks = []
+  for await (const c of req) chunks.push(c)
+  return Buffer.concat(chunks)
+}
+
+function execP(file, args) {
+  return new Promise((resolve) => {
+    execFile(file, args, { windowsHide: true, timeout: 15000 }, (err, stdout) => {
+      resolve({ err, stdout: String(stdout || '') })
+    })
+  })
+}
+
+function splitArgs(str) {
+  const out = []
+  const re = /"([^"]*)"|'([^']*)'|(\S+)/g
+  let m
+  while ((m = re.exec(str))) out.push(m[1] ?? m[2] ?? m[3])
+  return out
+}
+
+async function engineModelsOk(base) {
+  try {
+    const r = await fetch(base + '/v1/models', { signal: AbortSignal.timeout(3000) })
+    return r.ok
+  } catch {
+    return false
+  }
+}
+
+/* ---------------- API: existing proxies ---------------- */
+
+async function apiModels(res) {
+  try {
+    const r = await fetch(LLAMA_BASE + '/v1/models', { signal: AbortSignal.timeout(4000) })
+    if (!r.ok) throw new Error('models ' + r.status)
+    const d = await r.json()
+    const models = (d.data ?? []).map((m) => ({ id: m.id, engine: 'llama.cpp', up: true }))
+    sendJson(res, 200, { up: true, base: LLAMA_BASE, models })
+  } catch {
+    sendJson(res, 200, { up: false, base: LLAMA_BASE, models: [] })
+  }
+}
+
+async function apiChat(req, res) {
+  const body = await readBody(req)
+  try {
+    const r = await fetch(LLAMA_BASE + '/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body,
+    })
+    res.writeHead(r.status, {
+      'Content-Type': r.headers.get('content-type') || 'text/event-stream',
+      'Cache-Control': 'no-cache',
+      Connection: 'keep-alive',
+    })
+    if (r.body) {
+      const reader = r.body.getReader()
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+        res.write(Buffer.from(value))
+      }
+    }
+    res.end()
+  } catch {
+    sendJson(res, 502, { error: 'llama.cpp engine unreachable at ' + LLAMA_BASE })
+  }
+}
+
+/* ---------------- API: v4 ---------------- */
+
+async function apiSettingsGet(res) {
+  sendJson(res, 200, await loadSettings())
+}
+
+async function apiSettingsPost(req, res) {
+  let patch = {}
+  try {
+    patch = JSON.parse((await readBody(req)).toString('utf8') || '{}')
+  } catch {
+    return sendJson(res, 400, { error: 'invalid JSON body' })
+  }
+  const current = await loadSettings()
+  const merged = { ...current, ...patch, toolToggles: { ...current.toolToggles, ...(patch.toolToggles ?? {}) } }
+  sendJson(res, 200, await saveSettings(merged, current))
+}
+
+async function apiEngineProps(res) {
+  try {
+    const r = await fetch(LLAMA_BASE + '/props', { signal: AbortSignal.timeout(4000) })
+    if (!r.ok) throw new Error('props ' + r.status)
+    const props = await r.json()
+    sendJson(res, 200, { up: true, base: LLAMA_BASE, props })
+  } catch {
+    sendJson(res, 200, { up: false, base: LLAMA_BASE, props: null })
+  }
+}
+
+function countTools(j) {
+  if (!j || typeof j !== 'object') return null
+  if (Array.isArray(j.tools)) return j.tools.length
+  if (Array.isArray(j.result?.tools)) return j.result.tools.length
+  if (Array.isArray(j.data)) return j.data.length
+  return null
+}
+
+async function apiBridgeHealth(res) {
+  // 1) plain health endpoint
+  try {
+    const r = await fetch(BRIDGE_BASE + '/health', { signal: AbortSignal.timeout(2500) })
+    const text = await r.text()
+    let j = null
+    try {
+      j = JSON.parse(text)
+    } catch {
+      /* non-JSON — the server still answered, so it is up */
+    }
+    if (j) return sendJson(res, 200, { up: true, tools: countTools(j), detail: j })
+    return sendJson(res, 200, { up: true, tools: null, note: 'Bridge answered /health (non-JSON response).' })
+  } catch {
+    /* fall through to an MCP probe */
+  }
+  // 2) MCP tools/list probe — proves the MCP surface itself answers
+  try {
+    const r = await fetch(BRIDGE_BASE + '/', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }),
+      signal: AbortSignal.timeout(2500),
+    })
+    const j = await r.json().catch(() => null)
+    const tools = countTools(j)
+    return sendJson(res, 200, {
+      up: true,
+      tools,
+      note: tools === null ? 'Bridge responded, but the tool list was not returned (it may require auth).' : undefined,
+    })
+  } catch {
+    return sendJson(res, 200, { up: false, tools: null })
+  }
+}
+
+async function apiEngineModels(res) {
+  // Router-mode model list. In single-model mode llama-server does not serve
+  // /models — surface that honestly instead of inventing a list.
+  try {
+    const r = await fetch(LLAMA_BASE + '/models', { signal: AbortSignal.timeout(4000) })
+    if (!r.ok) return sendJson(res, 200, { router: false, status: r.status, models: [] })
+    const d = await r.json()
+    const models = (d.data ?? []).map((m) => ({ id: m.id, status: m.status?.value ?? m.status ?? 'unknown' }))
+    return sendJson(res, 200, { router: true, models })
+  } catch {
+    return sendJson(res, 200, { router: false, status: 0, models: [] })
+  }
+}
+
+async function apiEngineModelAction(req, res, action) {
+  try {
+    const body = await readBody(req)
+    const r = await fetch(LLAMA_BASE + '/models/' + action, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: body.length ? body : '{}',
+      signal: AbortSignal.timeout(30000),
+    })
+    const text = await r.text()
+    let j = null
+    try {
+      j = JSON.parse(text)
+    } catch {
+      /* keep raw */
+    }
+    return sendJson(res, 200, { ok: r.ok, status: r.status, result: j ?? text })
+  } catch (e) {
+    return sendJson(res, 200, { ok: false, status: 0, result: String(e?.message ?? e) })
+  }
+}
+
+/* ---------------- engine restart (explicit, user-triggered only) ---------------- */
+
+async function killPortListener(port) {
+  const killed = []
+  if (process.platform === 'win32') {
+    const { stdout } = await execP('netstat', ['-ano', '-p', 'TCP'])
+    const pids = new Set()
+    for (const line of stdout.split('\n')) {
+      const parts = line.trim().split(/\s+/)
+      if (parts[0] === 'TCP' && parts[1]?.endsWith(':' + port) && /LISTENING/i.test(parts[3] || '')) {
+        const pid = parts[parts.length - 1]
+        if (/^\d+$/.test(pid)) pids.add(pid)
+      }
+    }
+    for (const pid of pids) {
+      await execP('taskkill', ['/PID', pid, '/F'])
+      killed.push(Number(pid))
+    }
+  } else {
+    // POSIX best effort (the production target is Windows; this keeps the
+    // endpoint functional, not silent, elsewhere).
+    await execP('sh', ['-c', `command -v fuser >/dev/null 2>&1 && fuser -k ${port}/tcp 2>/dev/null; true`])
+  }
+  return killed
+}
+
+async function apiEngineRestart(res) {
+  const s = await loadSettings()
+  const base = `http://127.0.0.1:${s.enginePort}`
+  const args = ['-m', s.engineModel, '--host', '127.0.0.1', '--port', String(s.enginePort), '-c', String(s.engineCtx)]
+  if (s.kvCacheType !== 'f16') args.push('-ctk', s.kvCacheType, '-ctv', s.kvCacheType)
+  if (s.engineArgs.trim()) args.push(...splitArgs(s.engineArgs))
+
+  try {
+    const killed = await killPortListener(s.enginePort)
+    // Wait until the old engine stops answering (max ~15 s).
+    for (let i = 0; i < 15 && (await engineModelsOk(base)); i++) {
+      await new Promise((r) => setTimeout(r, 1000))
+    }
+    if (await engineModelsOk(base)) {
+      return sendJson(res, 200, {
+        ok: false,
+        kvCacheType: s.kvCacheType,
+        error: `The old engine on port ${s.enginePort} is still answering after a stop attempt — restart aborted, nothing was launched.`,
+        killed,
+      })
+    }
+
+    const child = spawn(s.engineExe, args, { detached: true, stdio: 'ignore', windowsHide: true })
+    const spawnError = await new Promise((resolve) => {
+      child.once('error', (e) => resolve(e))
+      setTimeout(() => resolve(null), 1500)
+    })
+    if (spawnError) {
+      return sendJson(res, 200, {
+        ok: false,
+        kvCacheType: s.kvCacheType,
+        error: `Could not launch the engine (${s.engineExe}): ${spawnError.message}`,
+        killed,
+      })
+    }
+    child.unref()
+    const pid = child.pid
+
+    // Poll until the new engine answers (model load can take a while).
+    for (let i = 0; i < 60; i++) {
+      await new Promise((r) => setTimeout(r, 2000))
+      if (await engineModelsOk(base)) {
+        return sendJson(res, 200, { ok: true, kvCacheType: s.kvCacheType, pid, args, killed })
+      }
+    }
+    return sendJson(res, 200, {
+      ok: false,
+      kvCacheType: s.kvCacheType,
+      pid,
+      args,
+      killed,
+      error: 'The engine was launched but did not answer within ~120 s. It may still be loading, or it may have failed to start — check the engine on the PC.',
+    })
+  } catch (e) {
+    return sendJson(res, 200, { ok: false, kvCacheType: s.kvCacheType, error: String(e?.message ?? e) })
+  }
+}
+
+/* ---------------- API: MCP3 proxy (app server → mcpn-proxy → AlterEgo) ---------------- */
+
+async function apiMcpStatus(res) {
+  const s = await loadSettings()
+  if (!s.mcp3Enabled) {
+    return sendJson(res, 200, { enabled: false, proxyUp: false, tools: null, detail: 'MCP3 is disabled in settings.' })
+  }
+  try {
+    const tools = await mcpListTools(s, SETTINGS_FILE, 4000)
+    const enabled = tools.filter((t) => s.mcp3Tools.includes(t.name))
+    return sendJson(res, 200, {
+      enabled: true,
+      proxyUp: true,
+      tools: enabled.length,
+      detail: `mcpn-proxy at ${s.mcp3ProxyUrl} answered tools/list (${tools.length} upstream tools, ${enabled.length} enabled).`,
+    })
+  } catch (e) {
+    return sendJson(res, 200, { enabled: true, proxyUp: false, tools: null, detail: String(e?.message ?? e) })
+  }
+}
+
+async function apiMcpTools(res) {
+  const s = await loadSettings()
+  if (!s.mcp3Enabled) return sendJson(res, 200, { tools: [], error: 'MCP3 is disabled in settings.' })
+  try {
+    const tools = await mcpListTools(s, SETTINGS_FILE, 10000)
+    return sendJson(res, 200, {
+      tools: tools.filter((t) => s.mcp3Tools.includes(t.name)).map((t) => ({ name: t.name, description: t.description })),
+    })
+  } catch (e) {
+    return sendJson(res, 200, { tools: [], error: String(e?.message ?? e) })
+  }
+}
+
+async function apiMcpCall(req, res) {
+  let body = {}
+  try {
+    body = JSON.parse((await readBody(req)).toString('utf8') || '{}')
+  } catch {
+    return sendJson(res, 400, { ok: false, result: 'invalid JSON body', truncated: false, isError: true, receipt: null })
+  }
+  const s = await loadSettings()
+  const name = typeof body.name === 'string' ? body.name : ''
+  if (!s.mcp3Enabled) {
+    return sendJson(res, 200, { ok: false, result: 'MCP3 is disabled in settings.', truncated: false, isError: true, receipt: null })
+  }
+  // Fail-closed: only the enabled tool set may be called through the proxy.
+  if (!s.mcp3Tools.includes(name)) {
+    return sendJson(res, 403, {
+      ok: false,
+      result: `Tool "${name}" is not in the enabled MCP3 tool set.`,
+      truncated: false,
+      isError: true,
+      receipt: null,
+    })
+  }
+  try {
+    const { text, isError, receipt } = await mcpCallTool(s, SETTINGS_FILE, name, body.args ?? {})
+    let result = text
+    let truncated = false
+    if (result.length > 40000) {
+      result =
+        result.slice(0, 40000) +
+        `\n\n[Truncated: the tool result was ${text.length} characters; the app caps tool results at 40,000 characters (~10,000 tokens). Ask for a smaller slice — e.g. read_file_range or a narrower search.]`
+      truncated = true
+    }
+    return sendJson(res, 200, { ok: !isError, result, truncated, isError, receipt })
+  } catch (e) {
+    return sendJson(res, 200, { ok: false, result: String(e?.message ?? e), truncated: false, isError: true, receipt: null })
+  }
+}
+
+/* ---------------- proxy: Flask panel internal API ---------------- */
+
+// GET / POST / DELETE pass through with their status, content-type and body.
+// text/event-stream is relayed chunk by chunk so job logs stream live.
+async function proxyPanel(req, res) {
+  const method = req.method || 'GET'
+  if (!['GET', 'POST', 'DELETE'].includes(method)) {
+    return sendJson(res, 405, { error: 'panel proxy supports GET, POST and DELETE only' })
+  }
+  const url = new URL(req.url, 'http://x')
+  const path = url.pathname.replace(/^\/api\/panel/, '') || '/'
+  const target = PANEL_BASE.replace(/\/+$/, '') + path + url.search
+  const headers = { accept: req.headers.accept || 'application/json' }
+  if (req.headers['content-type']) headers['content-type'] = req.headers['content-type']
+  const init = { method, headers }
+  if (method !== 'GET') {
+    const body = await readBody(req)
+    if (body.length) init.body = body
+  }
+  let upstream
+  try {
+    upstream = await fetch(target, { ...init, signal: AbortSignal.timeout(120000) })
+  } catch (e) {
+    return sendJson(res, 502, {
+      error: `Panel service is not reachable at ${PANEL_BASE} (${e?.message ?? e}). It is an internal API service; the app keeps working.`,
+    })
+  }
+  const ct = upstream.headers.get('content-type') || 'application/octet-stream'
+  res.writeHead(upstream.status, { 'content-type': ct, 'cache-control': 'no-cache, no-store' })
+  if (!upstream.body || upstream.status === 204) return res.end()
+  try {
+    if (/text\/event-stream/i.test(ct)) {
+      const reader = upstream.body.getReader()
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+        if (!res.write(Buffer.from(value))) {
+          await reader.cancel().catch(() => {})
+          break
+        }
+      }
+      return res.end()
+    }
+    res.end(Buffer.from(await upstream.arrayBuffer()))
+  } catch (e) {
+    if (!res.writableEnded) res.end()
+    console.error('panel proxy stream error:', e?.message ?? e)
+  }
+}
+
+/* ---------------- static ---------------- */
+
+async function staticFile(req, res) {
+  let path = decodeURIComponent(new URL(req.url, 'http://x').pathname)
+  if (path === '/') path = '/index.html'
+  const file = normalize(join(DIST, path))
+  if (!file.startsWith(DIST)) {
+    res.writeHead(403)
+    return res.end('forbidden')
+  }
+  try {
+    const data = await readFile(file)
+    res.writeHead(200, { 'Content-Type': MIME[extname(file)] || 'application/octet-stream' })
+    res.end(data)
+  } catch {
+    // SPA fallback
+    try {
+      const data = await readFile(join(DIST, 'index.html'))
+      res.writeHead(200, { 'Content-Type': MIME['.html'] })
+      res.end(data)
+    } catch {
+      res.writeHead(404)
+      res.end('not found — run npm run build first')
+    }
+  }
+}
+
+http
+  .createServer((req, res) => {
+    const path = new URL(req.url, 'http://x').pathname
+    if (path === '/api/panel' || path.startsWith('/api/panel/')) return proxyPanel(req, res)
+    if (path === '/api/models') return apiModels(res)
+    if (path === '/api/chat' && req.method === 'POST') return apiChat(req, res)
+    if (path === '/api/settings' && req.method === 'GET') return apiSettingsGet(res)
+    if (path === '/api/settings' && req.method === 'POST') return apiSettingsPost(req, res)
+    if (path === '/api/engine/props') return apiEngineProps(res)
+    if (path === '/api/bridge/health') return apiBridgeHealth(res)
+    if (path === '/api/engine/models') return apiEngineModels(res)
+    if (path === '/api/engine/models/load' && req.method === 'POST') return apiEngineModelAction(req, res, 'load')
+    if (path === '/api/engine/models/unload' && req.method === 'POST') return apiEngineModelAction(req, res, 'unload')
+    if (path === '/api/engine/restart' && req.method === 'POST') return apiEngineRestart(res)
+    if (path === '/api/mcp/status') return apiMcpStatus(res)
+    if (path === '/api/mcp/tools') return apiMcpTools(res)
+    if (path === '/api/mcp/call' && req.method === 'POST') return apiMcpCall(req, res)
+    return staticFile(req, res)
+  })
+  .listen(PORT, '127.0.0.1', () => {
+    console.log(`Local Models app: http://127.0.0.1:${PORT}  (engine: ${LLAMA_BASE})`)
+  })

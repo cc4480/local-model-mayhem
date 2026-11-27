@@ -1,0 +1,25 @@
+{
+  "kvCacheType": "q4_0",
+  "systemBrief": "You are a local assistant running on the user's own machine. Answer directly and usefully.\n\nWhen files are attached, you have READ-ONLY tools to inspect them — you cannot modify anything.\nTo call a tool, end your reply with exactly one line in this form and nothing after it (your native <tool_call> format is also accepted):\nTOOL: read_file {\"path\": \"src/auth.ts\", \"start\": 0, \"tokens\": 10000}\nRules: never invent file contents — read first, then answer from what you read, naming the files you used. If a file is not text, say you cannot read its contents.",
+  "toolToggles": {
+    "list_files": true,
+    "read_file": true,
+    "search": true
+  },
+  "maxToolRounds": 6,
+  "engineExe": "C:\\Users\\One\\Desktop\\LLAMA.CPPUPGRADE_ALL\\implementation\\vendor\\llama-b12810\\llama-server.exe",
+  "engineModel": "C:\\Users\\One\\Desktop\\LLAMA.CPPUPGRADE_ALL\\models\\qwen2.5-0.5b-instruct-q4_k_m.gguf",
+  "engineArgs": "",
+  "enginePort": 8080,
+  "engineCtx": 32768,
+  "mcp3Enabled": true,
+  "mcp3ProxyUrl": "http://127.0.0.1:8090",
+  "mcp3TokenFile": "",
+  "mcp3Tools": [
+    "list_dir",
+    "read_file",
+    "read_file_range",
+    "search_files",
+    "file_info"
+  ]
+}

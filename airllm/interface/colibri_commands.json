@@ -1,0 +1,4256 @@
+{
+ "build": {
+  "args": [
+   {
+    "flags": [
+     "--model"
+    ],
+    "name": "--model",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--ram"
+    ],
+    "name": "--ram",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--auto-tier"
+    ],
+    "name": "--auto-tier",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "automatically apply the RAM/VRAM plan"
+   },
+   {
+    "flags": [
+     "--no-tune-profile"
+    ],
+    "name": "--no-tune-profile",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "ignore a saved measured tuning profile"
+   },
+   {
+    "flags": [
+     "--ctx"
+    ],
+    "name": "--ctx",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--gpu"
+    ],
+    "name": "--gpu",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "auto, none, or a device list such as 0,1"
+   },
+   {
+    "flags": [
+     "--vram"
+    ],
+    "name": "--vram",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "total VRAM budget in GB (0=auto)"
+   },
+   {
+    "flags": [
+     "--policy"
+    ],
+    "name": "--policy",
+    "type": "select",
+    "default": "",
+    "choices": [
+     "quality",
+     "balanced",
+     "experimental-fast"
+    ],
+    "help": "resource policy (explicit --topk/--topp overrides warn and proceed)"
+   },
+   {
+    "flags": [
+     "--repin"
+    ],
+    "name": "--repin",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "adapt RAM/VRAM experts every N tokens"
+   },
+   {
+    "flags": [
+     "--xdna"
+    ],
+    "name": "--xdna",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "experimental: run qualified GLM operations on the AMD XDNA2 NPU (reduced-precision BF16 path; output may differ; unsupported operations use the normal path)"
+   },
+   {
+    "flags": [
+     "--cap"
+    ],
+    "name": "--cap",
+    "type": "text",
+    "default": "auto",
+    "choices": [],
+    "help": "cache slots/layer (default: auto)"
+   },
+   {
+    "flags": [
+     "--ngen"
+    ],
+    "name": "--ngen",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--topp"
+    ],
+    "name": "--topp",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--topk"
+    ],
+    "name": "--topk",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--effort"
+    ],
+    "name": "--effort",
+    "type": "select",
+    "default": "",
+    "choices": [
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--think"
+    ],
+    "name": "--think",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--no-think"
+    ],
+    "name": "--no-think",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--temp"
+    ],
+    "name": "--temp",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--cluster-workers"
+    ],
+    "name": "--cluster-workers",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "comma-separated expert workers, host:port,..."
+   },
+   {
+    "flags": [
+     "--cluster-coordinator"
+    ],
+    "name": "--cluster-coordinator",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "control-plane URL used to discover expert workers"
+   }
+  ],
+  "help": "usage: coli build [-h] [--model MODEL] [--ram RAM] [--auto-tier]\n                  [--no-tune-profile] [--ctx CTX] [--gpu GPU] [--vram VRAM]\n                  [--policy {quality,balanced,experimental-fast}]\n                  [--repin REPIN] [--xdna] [--cap CAP] [--ngen NGEN]\n                  [--topp TOPP] [--topk TOPK]\n                  [--effort {minimal,low,medium,high,xhigh}] [--think]\n                  [--no-think] [--temp TEMP]\n                  [--cluster-workers CLUSTER_WORKERS]\n                  [--cluster-coordinator CLUSTER_COORDINATOR]\n\noptions:\n  -h, --help            show this help message and exit\n  --model MODEL\n  --ram RAM\n  --auto-tier           automatically apply the RAM/VRAM plan\n  --no-tune-profile     ignore a saved measured tuning profile\n  --ctx CTX\n  --gpu GPU             auto, none, or a device list such as 0,1\n  --vram VRAM           total VRAM budget in GB (0=auto)\n  --policy {quality,balanced,experimental-fast}\n                        resource policy (explicit --topk/--topp overrides warn\n                        and proceed)\n  --repin REPIN         adapt RAM/VRAM experts every N tokens\n  --xdna                experimental: run qualified GLM operations on the AMD\n                        XDNA2 NPU (reduced-precision BF16 path; output may\n                        differ; unsupported operations use the normal path)\n  --cap CAP             cache slots/layer (default: auto)\n  --ngen NGEN\n  --topp TOPP\n  --topk TOPK\n  --effort {minimal,low,medium,high,xhigh}\n  --think\n  --no-think\n  --temp TEMP\n  --cluster-workers CLUSTER_WORKERS\n                        comma-separated expert workers, host:port,...\n  --cluster-coordinator CLUSTER_COORDINATOR\n                        control-plane URL used to discover expert workers\n"
+ },
+ "info": {
+  "args": [
+   {
+    "flags": [
+     "--model"
+    ],
+    "name": "--model",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--ram"
+    ],
+    "name": "--ram",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--auto-tier"
+    ],
+    "name": "--auto-tier",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "automatically apply the RAM/VRAM plan"
+   },
+   {
+    "flags": [
+     "--no-tune-profile"
+    ],
+    "name": "--no-tune-profile",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "ignore a saved measured tuning profile"
+   },
+   {
+    "flags": [
+     "--ctx"
+    ],
+    "name": "--ctx",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--gpu"
+    ],
+    "name": "--gpu",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "auto, none, or a device list such as 0,1"
+   },
+   {
+    "flags": [
+     "--vram"
+    ],
+    "name": "--vram",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "total VRAM budget in GB (0=auto)"
+   },
+   {
+    "flags": [
+     "--policy"
+    ],
+    "name": "--policy",
+    "type": "select",
+    "default": "",
+    "choices": [
+     "quality",
+     "balanced",
+     "experimental-fast"
+    ],
+    "help": "resource policy (explicit --topk/--topp overrides warn and proceed)"
+   },
+   {
+    "flags": [
+     "--repin"
+    ],
+    "name": "--repin",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "adapt RAM/VRAM experts every N tokens"
+   },
+   {
+    "flags": [
+     "--xdna"
+    ],
+    "name": "--xdna",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "experimental: run qualified GLM operations on the AMD XDNA2 NPU (reduced-precision BF16 path; output may differ; unsupported operations use the normal path)"
+   },
+   {
+    "flags": [
+     "--cap"
+    ],
+    "name": "--cap",
+    "type": "text",
+    "default": "auto",
+    "choices": [],
+    "help": "cache slots/layer (default: auto)"
+   },
+   {
+    "flags": [
+     "--ngen"
+    ],
+    "name": "--ngen",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--topp"
+    ],
+    "name": "--topp",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--topk"
+    ],
+    "name": "--topk",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--effort"
+    ],
+    "name": "--effort",
+    "type": "select",
+    "default": "",
+    "choices": [
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--think"
+    ],
+    "name": "--think",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--no-think"
+    ],
+    "name": "--no-think",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--temp"
+    ],
+    "name": "--temp",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--cluster-workers"
+    ],
+    "name": "--cluster-workers",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "comma-separated expert workers, host:port,..."
+   },
+   {
+    "flags": [
+     "--cluster-coordinator"
+    ],
+    "name": "--cluster-coordinator",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "control-plane URL used to discover expert workers"
+   }
+  ],
+  "help": "usage: coli info [-h] [--model MODEL] [--ram RAM] [--auto-tier]\n                 [--no-tune-profile] [--ctx CTX] [--gpu GPU] [--vram VRAM]\n                 [--policy {quality,balanced,experimental-fast}]\n                 [--repin REPIN] [--xdna] [--cap CAP] [--ngen NGEN]\n                 [--topp TOPP] [--topk TOPK]\n                 [--effort {minimal,low,medium,high,xhigh}] [--think]\n                 [--no-think] [--temp TEMP]\n                 [--cluster-workers CLUSTER_WORKERS]\n                 [--cluster-coordinator CLUSTER_COORDINATOR]\n\noptions:\n  -h, --help            show this help message and exit\n  --model MODEL\n  --ram RAM\n  --auto-tier           automatically apply the RAM/VRAM plan\n  --no-tune-profile     ignore a saved measured tuning profile\n  --ctx CTX\n  --gpu GPU             auto, none, or a device list such as 0,1\n  --vram VRAM           total VRAM budget in GB (0=auto)\n  --policy {quality,balanced,experimental-fast}\n                        resource policy (explicit --topk/--topp overrides warn\n                        and proceed)\n  --repin REPIN         adapt RAM/VRAM experts every N tokens\n  --xdna                experimental: run qualified GLM operations on the AMD\n                        XDNA2 NPU (reduced-precision BF16 path; output may\n                        differ; unsupported operations use the normal path)\n  --cap CAP             cache slots/layer (default: auto)\n  --ngen NGEN\n  --topp TOPP\n  --topk TOPK\n  --effort {minimal,low,medium,high,xhigh}\n  --think\n  --no-think\n  --temp TEMP\n  --cluster-workers CLUSTER_WORKERS\n                        comma-separated expert workers, host:port,...\n  --cluster-coordinator CLUSTER_COORDINATOR\n                        control-plane URL used to discover expert workers\n"
+ },
+ "plan": {
+  "args": [
+   {
+    "flags": [
+     "--model"
+    ],
+    "name": "--model",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--ram"
+    ],
+    "name": "--ram",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--auto-tier"
+    ],
+    "name": "--auto-tier",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "automatically apply the RAM/VRAM plan"
+   },
+   {
+    "flags": [
+     "--no-tune-profile"
+    ],
+    "name": "--no-tune-profile",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "ignore a saved measured tuning profile"
+   },
+   {
+    "flags": [
+     "--ctx"
+    ],
+    "name": "--ctx",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--gpu"
+    ],
+    "name": "--gpu",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "auto, none, or a device list such as 0,1"
+   },
+   {
+    "flags": [
+     "--vram"
+    ],
+    "name": "--vram",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "total VRAM budget in GB (0=auto)"
+   },
+   {
+    "flags": [
+     "--policy"
+    ],
+    "name": "--policy",
+    "type": "select",
+    "default": "",
+    "choices": [
+     "quality",
+     "balanced",
+     "experimental-fast"
+    ],
+    "help": "resource policy (explicit --topk/--topp overrides warn and proceed)"
+   },
+   {
+    "flags": [
+     "--repin"
+    ],
+    "name": "--repin",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "adapt RAM/VRAM experts every N tokens"
+   },
+   {
+    "flags": [
+     "--xdna"
+    ],
+    "name": "--xdna",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "experimental: run qualified GLM operations on the AMD XDNA2 NPU (reduced-precision BF16 path; output may differ; unsupported operations use the normal path)"
+   },
+   {
+    "flags": [
+     "--cap"
+    ],
+    "name": "--cap",
+    "type": "text",
+    "default": "auto",
+    "choices": [],
+    "help": "cache slots/layer (default: auto)"
+   },
+   {
+    "flags": [
+     "--ngen"
+    ],
+    "name": "--ngen",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--topp"
+    ],
+    "name": "--topp",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--topk"
+    ],
+    "name": "--topk",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--effort"
+    ],
+    "name": "--effort",
+    "type": "select",
+    "default": "",
+    "choices": [
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--think"
+    ],
+    "name": "--think",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--no-think"
+    ],
+    "name": "--no-think",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--temp"
+    ],
+    "name": "--temp",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--cluster-workers"
+    ],
+    "name": "--cluster-workers",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "comma-separated expert workers, host:port,..."
+   },
+   {
+    "flags": [
+     "--cluster-coordinator"
+    ],
+    "name": "--cluster-coordinator",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "control-plane URL used to discover expert workers"
+   },
+   {
+    "flags": [
+     "--json"
+    ],
+    "name": "--json",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": ""
+   }
+  ],
+  "help": "usage: coli plan [-h] [--model MODEL] [--ram RAM] [--auto-tier]\n                 [--no-tune-profile] [--ctx CTX] [--gpu GPU] [--vram VRAM]\n                 [--policy {quality,balanced,experimental-fast}]\n                 [--repin REPIN] [--xdna] [--cap CAP] [--ngen NGEN]\n                 [--topp TOPP] [--topk TOPK]\n                 [--effort {minimal,low,medium,high,xhigh}] [--think]\n                 [--no-think] [--temp TEMP]\n                 [--cluster-workers CLUSTER_WORKERS]\n                 [--cluster-coordinator CLUSTER_COORDINATOR] [--json]\n\noptions:\n  -h, --help            show this help message and exit\n  --model MODEL\n  --ram RAM\n  --auto-tier           automatically apply the RAM/VRAM plan\n  --no-tune-profile     ignore a saved measured tuning profile\n  --ctx CTX\n  --gpu GPU             auto, none, or a device list such as 0,1\n  --vram VRAM           total VRAM budget in GB (0=auto)\n  --policy {quality,balanced,experimental-fast}\n                        resource policy (explicit --topk/--topp overrides warn\n                        and proceed)\n  --repin REPIN         adapt RAM/VRAM experts every N tokens\n  --xdna                experimental: run qualified GLM operations on the AMD\n                        XDNA2 NPU (reduced-precision BF16 path; output may\n                        differ; unsupported operations use the normal path)\n  --cap CAP             cache slots/layer (default: auto)\n  --ngen NGEN\n  --topp TOPP\n  --topk TOPK\n  --effort {minimal,low,medium,high,xhigh}\n  --think\n  --no-think\n  --temp TEMP\n  --cluster-workers CLUSTER_WORKERS\n                        comma-separated expert workers, host:port,...\n  --cluster-coordinator CLUSTER_COORDINATOR\n                        control-plane URL used to discover expert workers\n  --json\n"
+ },
+ "mirror": {
+  "args": [
+   {
+    "flags": [
+     "--model"
+    ],
+    "name": "--model",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--ram"
+    ],
+    "name": "--ram",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--auto-tier"
+    ],
+    "name": "--auto-tier",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "automatically apply the RAM/VRAM plan"
+   },
+   {
+    "flags": [
+     "--no-tune-profile"
+    ],
+    "name": "--no-tune-profile",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "ignore a saved measured tuning profile"
+   },
+   {
+    "flags": [
+     "--ctx"
+    ],
+    "name": "--ctx",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--gpu"
+    ],
+    "name": "--gpu",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "auto, none, or a device list such as 0,1"
+   },
+   {
+    "flags": [
+     "--vram"
+    ],
+    "name": "--vram",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "total VRAM budget in GB (0=auto)"
+   },
+   {
+    "flags": [
+     "--policy"
+    ],
+    "name": "--policy",
+    "type": "select",
+    "default": "",
+    "choices": [
+     "quality",
+     "balanced",
+     "experimental-fast"
+    ],
+    "help": "resource policy (explicit --topk/--topp overrides warn and proceed)"
+   },
+   {
+    "flags": [
+     "--repin"
+    ],
+    "name": "--repin",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "adapt RAM/VRAM experts every N tokens"
+   },
+   {
+    "flags": [
+     "--xdna"
+    ],
+    "name": "--xdna",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "experimental: run qualified GLM operations on the AMD XDNA2 NPU (reduced-precision BF16 path; output may differ; unsupported operations use the normal path)"
+   },
+   {
+    "flags": [
+     "--cap"
+    ],
+    "name": "--cap",
+    "type": "text",
+    "default": "auto",
+    "choices": [],
+    "help": "cache slots/layer (default: auto)"
+   },
+   {
+    "flags": [
+     "--ngen"
+    ],
+    "name": "--ngen",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--topp"
+    ],
+    "name": "--topp",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--topk"
+    ],
+    "name": "--topk",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--effort"
+    ],
+    "name": "--effort",
+    "type": "select",
+    "default": "",
+    "choices": [
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--think"
+    ],
+    "name": "--think",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--no-think"
+    ],
+    "name": "--no-think",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--temp"
+    ],
+    "name": "--temp",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--cluster-workers"
+    ],
+    "name": "--cluster-workers",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "comma-separated expert workers, host:port,..."
+   },
+   {
+    "flags": [
+     "--cluster-coordinator"
+    ],
+    "name": "--cluster-coordinator",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "control-plane URL used to discover expert workers"
+   },
+   {
+    "flags": [
+     "--mirror"
+    ],
+    "name": "--mirror",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--source-dir"
+    ],
+    "name": "--source-dir",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--usage"
+    ],
+    "name": "--usage",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--budget-gib"
+    ],
+    "name": "--budget-gib",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--reserve-gib"
+    ],
+    "name": "--reserve-gib",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   }
+  ],
+  "help": "usage: coli mirror [-h] [--model MODEL] [--ram RAM] [--auto-tier]\n                   [--no-tune-profile] [--ctx CTX] [--gpu GPU] [--vram VRAM]\n                   [--policy {quality,balanced,experimental-fast}]\n                   [--repin REPIN] [--xdna] [--cap CAP] [--ngen NGEN]\n                   [--topp TOPP] [--topk TOPK]\n                   [--effort {minimal,low,medium,high,xhigh}] [--think]\n                   [--no-think] [--temp TEMP]\n                   [--cluster-workers CLUSTER_WORKERS]\n                   [--cluster-coordinator CLUSTER_COORDINATOR]\n                   [--mirror MIRROR] [--source-dir SOURCE_DIR] [--usage USAGE]\n                   [--budget-gib BUDGET_GIB] [--reserve-gib RESERVE_GIB]\n                   {plan,stage,verify}\n\npositional arguments:\n  {plan,stage,verify}\n\noptions:\n  -h, --help            show this help message and exit\n  --model MODEL\n  --ram RAM\n  --auto-tier           automatically apply the RAM/VRAM plan\n  --no-tune-profile     ignore a saved measured tuning profile\n  --ctx CTX\n  --gpu GPU             auto, none, or a device list such as 0,1\n  --vram VRAM           total VRAM budget in GB (0=auto)\n  --policy {quality,balanced,experimental-fast}\n                        resource policy (explicit --topk/--topp overrides warn\n                        and proceed)\n  --repin REPIN         adapt RAM/VRAM experts every N tokens\n  --xdna                experimental: run qualified GLM operations on the AMD\n                        XDNA2 NPU (reduced-precision BF16 path; output may\n                        differ; unsupported operations use the normal path)\n  --cap CAP             cache slots/layer (default: auto)\n  --ngen NGEN\n  --topp TOPP\n  --topk TOPK\n  --effort {minimal,low,medium,high,xhigh}\n  --think\n  --no-think\n  --temp TEMP\n  --cluster-workers CLUSTER_WORKERS\n                        comma-separated expert workers, host:port,...\n  --cluster-coordinator CLUSTER_COORDINATOR\n                        control-plane URL used to discover expert workers\n  --mirror MIRROR\n  --source-dir SOURCE_DIR\n  --usage USAGE\n  --budget-gib BUDGET_GIB\n  --reserve-gib RESERVE_GIB\n"
+ },
+ "doctor": {
+  "args": [
+   {
+    "flags": [
+     "--model"
+    ],
+    "name": "--model",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--ram"
+    ],
+    "name": "--ram",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--auto-tier"
+    ],
+    "name": "--auto-tier",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "automatically apply the RAM/VRAM plan"
+   },
+   {
+    "flags": [
+     "--no-tune-profile"
+    ],
+    "name": "--no-tune-profile",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "ignore a saved measured tuning profile"
+   },
+   {
+    "flags": [
+     "--ctx"
+    ],
+    "name": "--ctx",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--gpu"
+    ],
+    "name": "--gpu",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "auto, none, or a device list such as 0,1"
+   },
+   {
+    "flags": [
+     "--vram"
+    ],
+    "name": "--vram",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "total VRAM budget in GB (0=auto)"
+   },
+   {
+    "flags": [
+     "--policy"
+    ],
+    "name": "--policy",
+    "type": "select",
+    "default": "",
+    "choices": [
+     "quality",
+     "balanced",
+     "experimental-fast"
+    ],
+    "help": "resource policy (explicit --topk/--topp overrides warn and proceed)"
+   },
+   {
+    "flags": [
+     "--repin"
+    ],
+    "name": "--repin",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "adapt RAM/VRAM experts every N tokens"
+   },
+   {
+    "flags": [
+     "--xdna"
+    ],
+    "name": "--xdna",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "experimental: run qualified GLM operations on the AMD XDNA2 NPU (reduced-precision BF16 path; output may differ; unsupported operations use the normal path)"
+   },
+   {
+    "flags": [
+     "--cap"
+    ],
+    "name": "--cap",
+    "type": "text",
+    "default": "auto",
+    "choices": [],
+    "help": "cache slots/layer (default: auto)"
+   },
+   {
+    "flags": [
+     "--ngen"
+    ],
+    "name": "--ngen",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--topp"
+    ],
+    "name": "--topp",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--topk"
+    ],
+    "name": "--topk",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--effort"
+    ],
+    "name": "--effort",
+    "type": "select",
+    "default": "",
+    "choices": [
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--think"
+    ],
+    "name": "--think",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--no-think"
+    ],
+    "name": "--no-think",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--temp"
+    ],
+    "name": "--temp",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--cluster-workers"
+    ],
+    "name": "--cluster-workers",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "comma-separated expert workers, host:port,..."
+   },
+   {
+    "flags": [
+     "--cluster-coordinator"
+    ],
+    "name": "--cluster-coordinator",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "control-plane URL used to discover expert workers"
+   },
+   {
+    "flags": [
+     "--json"
+    ],
+    "name": "--json",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "emit a versioned JSON report"
+   },
+   {
+    "flags": [
+     "--deep"
+    ],
+    "name": "--deep",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "strictly check every tensor layout, model index, and configured mirror"
+   }
+  ],
+  "help": "usage: coli doctor [-h] [--model MODEL] [--ram RAM] [--auto-tier]\n                   [--no-tune-profile] [--ctx CTX] [--gpu GPU] [--vram VRAM]\n                   [--policy {quality,balanced,experimental-fast}]\n                   [--repin REPIN] [--xdna] [--cap CAP] [--ngen NGEN]\n                   [--topp TOPP] [--topk TOPK]\n                   [--effort {minimal,low,medium,high,xhigh}] [--think]\n                   [--no-think] [--temp TEMP]\n                   [--cluster-workers CLUSTER_WORKERS]\n                   [--cluster-coordinator CLUSTER_COORDINATOR] [--json]\n                   [--deep]\n\noptions:\n  -h, --help            show this help message and exit\n  --model MODEL\n  --ram RAM\n  --auto-tier           automatically apply the RAM/VRAM plan\n  --no-tune-profile     ignore a saved measured tuning profile\n  --ctx CTX\n  --gpu GPU             auto, none, or a device list such as 0,1\n  --vram VRAM           total VRAM budget in GB (0=auto)\n  --policy {quality,balanced,experimental-fast}\n                        resource policy (explicit --topk/--topp overrides warn\n                        and proceed)\n  --repin REPIN         adapt RAM/VRAM experts every N tokens\n  --xdna                experimental: run qualified GLM operations on the AMD\n                        XDNA2 NPU (reduced-precision BF16 path; output may\n                        differ; unsupported operations use the normal path)\n  --cap CAP             cache slots/layer (default: auto)\n  --ngen NGEN\n  --topp TOPP\n  --topk TOPK\n  --effort {minimal,low,medium,high,xhigh}\n  --think\n  --no-think\n  --temp TEMP\n  --cluster-workers CLUSTER_WORKERS\n                        comma-separated expert workers, host:port,...\n  --cluster-coordinator CLUSTER_COORDINATOR\n                        control-plane URL used to discover expert workers\n  --json                emit a versioned JSON report\n  --deep                strictly check every tensor layout, model index, and\n                        configured mirror\n"
+ },
+ "tune": {
+  "args": [
+   {
+    "flags": [
+     "--model"
+    ],
+    "name": "--model",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--ram"
+    ],
+    "name": "--ram",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--auto-tier"
+    ],
+    "name": "--auto-tier",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "automatically apply the RAM/VRAM plan"
+   },
+   {
+    "flags": [
+     "--no-tune-profile"
+    ],
+    "name": "--no-tune-profile",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "ignore a saved measured tuning profile"
+   },
+   {
+    "flags": [
+     "--ctx"
+    ],
+    "name": "--ctx",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--gpu"
+    ],
+    "name": "--gpu",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "auto, none, or a device list such as 0,1"
+   },
+   {
+    "flags": [
+     "--vram"
+    ],
+    "name": "--vram",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "total VRAM budget in GB (0=auto)"
+   },
+   {
+    "flags": [
+     "--policy"
+    ],
+    "name": "--policy",
+    "type": "select",
+    "default": "",
+    "choices": [
+     "quality",
+     "balanced",
+     "experimental-fast"
+    ],
+    "help": "resource policy (explicit --topk/--topp overrides warn and proceed)"
+   },
+   {
+    "flags": [
+     "--repin"
+    ],
+    "name": "--repin",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "adapt RAM/VRAM experts every N tokens"
+   },
+   {
+    "flags": [
+     "--xdna"
+    ],
+    "name": "--xdna",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "experimental: run qualified GLM operations on the AMD XDNA2 NPU (reduced-precision BF16 path; output may differ; unsupported operations use the normal path)"
+   },
+   {
+    "flags": [
+     "--cap"
+    ],
+    "name": "--cap",
+    "type": "text",
+    "default": "auto",
+    "choices": [],
+    "help": "cache slots/layer (default: auto)"
+   },
+   {
+    "flags": [
+     "--ngen"
+    ],
+    "name": "--ngen",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--topp"
+    ],
+    "name": "--topp",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--topk"
+    ],
+    "name": "--topk",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--effort"
+    ],
+    "name": "--effort",
+    "type": "select",
+    "default": "",
+    "choices": [
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--think"
+    ],
+    "name": "--think",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--no-think"
+    ],
+    "name": "--no-think",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--temp"
+    ],
+    "name": "--temp",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--cluster-workers"
+    ],
+    "name": "--cluster-workers",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "comma-separated expert workers, host:port,..."
+   },
+   {
+    "flags": [
+     "--cluster-coordinator"
+    ],
+    "name": "--cluster-coordinator",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "control-plane URL used to discover expert workers"
+   },
+   {
+    "flags": [
+     "--prompt"
+    ],
+    "name": "--prompt",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--rotate-prompt"
+    ],
+    "name": "--rotate-prompt",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "additional persistent-workload prompt; repeat for a custom rotation"
+   },
+   {
+    "flags": [
+     "--tokens"
+    ],
+    "name": "--tokens",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "calibration continuation length"
+   },
+   {
+    "flags": [
+     "--repeats"
+    ],
+    "name": "--repeats",
+    "type": "select",
+    "default": "",
+    "choices": [
+     "1",
+     "2",
+     "3",
+     "4",
+     "5"
+    ],
+    "help": "requests per candidate (one persistent engine on non- GLM)"
+   },
+   {
+    "flags": [
+     "--timeout"
+    ],
+    "name": "--timeout",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "seconds allowed for each engine run"
+   },
+   {
+    "flags": [
+     "--min-gain"
+    ],
+    "name": "--min-gain",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "minimum fractional throughput gain required to accept a candidate"
+   }
+  ],
+  "help": "usage: coli tune [-h] [--model MODEL] [--ram RAM] [--auto-tier]\n                 [--no-tune-profile] [--ctx CTX] [--gpu GPU] [--vram VRAM]\n                 [--policy {quality,balanced,experimental-fast}]\n                 [--repin REPIN] [--xdna] [--cap CAP] [--ngen NGEN]\n                 [--topp TOPP] [--topk TOPK]\n                 [--effort {minimal,low,medium,high,xhigh}] [--think]\n                 [--no-think] [--temp TEMP]\n                 [--cluster-workers CLUSTER_WORKERS]\n                 [--cluster-coordinator CLUSTER_COORDINATOR] [--prompt PROMPT]\n                 [--rotate-prompt ROTATE_PROMPT] [--tokens TOKENS]\n                 [--repeats {1,2,3,4,5}] [--timeout TIMEOUT]\n                 [--min-gain MIN_GAIN]\n\nmeasure and save the fastest quality-preserving execution profile\n\noptions:\n  -h, --help            show this help message and exit\n  --model MODEL\n  --ram RAM\n  --auto-tier           automatically apply the RAM/VRAM plan\n  --no-tune-profile     ignore a saved measured tuning profile\n  --ctx CTX\n  --gpu GPU             auto, none, or a device list such as 0,1\n  --vram VRAM           total VRAM budget in GB (0=auto)\n  --policy {quality,balanced,experimental-fast}\n                        resource policy (explicit --topk/--topp overrides warn\n                        and proceed)\n  --repin REPIN         adapt RAM/VRAM experts every N tokens\n  --xdna                experimental: run qualified GLM operations on the AMD\n                        XDNA2 NPU (reduced-precision BF16 path; output may\n                        differ; unsupported operations use the normal path)\n  --cap CAP             cache slots/layer (default: auto)\n  --ngen NGEN\n  --topp TOPP\n  --topk TOPK\n  --effort {minimal,low,medium,high,xhigh}\n  --think\n  --no-think\n  --temp TEMP\n  --cluster-workers CLUSTER_WORKERS\n                        comma-separated expert workers, host:port,...\n  --cluster-coordinator CLUSTER_COORDINATOR\n                        control-plane URL used to discover expert workers\n  --prompt PROMPT\n  --rotate-prompt ROTATE_PROMPT\n                        additional persistent-workload prompt; repeat for a\n                        custom rotation\n  --tokens TOKENS       calibration continuation length\n  --repeats {1,2,3,4,5}\n                        requests per candidate (one persistent engine on non-\n                        GLM)\n  --timeout TIMEOUT     seconds allowed for each engine run\n  --min-gain MIN_GAIN   minimum fractional throughput gain required to accept\n                        a candidate\n"
+ },
+ "run": {
+  "args": [
+   {
+    "flags": [
+     "--model"
+    ],
+    "name": "--model",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--ram"
+    ],
+    "name": "--ram",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--auto-tier"
+    ],
+    "name": "--auto-tier",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "automatically apply the RAM/VRAM plan"
+   },
+   {
+    "flags": [
+     "--no-tune-profile"
+    ],
+    "name": "--no-tune-profile",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "ignore a saved measured tuning profile"
+   },
+   {
+    "flags": [
+     "--ctx"
+    ],
+    "name": "--ctx",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--gpu"
+    ],
+    "name": "--gpu",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "auto, none, or a device list such as 0,1"
+   },
+   {
+    "flags": [
+     "--vram"
+    ],
+    "name": "--vram",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "total VRAM budget in GB (0=auto)"
+   },
+   {
+    "flags": [
+     "--policy"
+    ],
+    "name": "--policy",
+    "type": "select",
+    "default": "",
+    "choices": [
+     "quality",
+     "balanced",
+     "experimental-fast"
+    ],
+    "help": "resource policy (explicit --topk/--topp overrides warn and proceed)"
+   },
+   {
+    "flags": [
+     "--repin"
+    ],
+    "name": "--repin",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "adapt RAM/VRAM experts every N tokens"
+   },
+   {
+    "flags": [
+     "--xdna"
+    ],
+    "name": "--xdna",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "experimental: run qualified GLM operations on the AMD XDNA2 NPU (reduced-precision BF16 path; output may differ; unsupported operations use the normal path)"
+   },
+   {
+    "flags": [
+     "--cap"
+    ],
+    "name": "--cap",
+    "type": "text",
+    "default": "auto",
+    "choices": [],
+    "help": "cache slots/layer (default: auto)"
+   },
+   {
+    "flags": [
+     "--ngen"
+    ],
+    "name": "--ngen",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--topp"
+    ],
+    "name": "--topp",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--topk"
+    ],
+    "name": "--topk",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--effort"
+    ],
+    "name": "--effort",
+    "type": "select",
+    "default": "",
+    "choices": [
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--think"
+    ],
+    "name": "--think",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--no-think"
+    ],
+    "name": "--no-think",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--temp"
+    ],
+    "name": "--temp",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--cluster-workers"
+    ],
+    "name": "--cluster-workers",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "comma-separated expert workers, host:port,..."
+   },
+   {
+    "flags": [
+     "--cluster-coordinator"
+    ],
+    "name": "--cluster-coordinator",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "control-plane URL used to discover expert workers"
+   },
+   {
+    "flags": [
+     "--size"
+    ],
+    "name": "--size",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "image size WxH (image models; default: the engine's)"
+   },
+   {
+    "flags": [
+     "--steps"
+    ],
+    "name": "--steps",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "denoising steps (image models)"
+   },
+   {
+    "flags": [
+     "--seed"
+    ],
+    "name": "--seed",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "image seed (image models; default: random)"
+   },
+   {
+    "flags": [
+     "--out"
+    ],
+    "name": "--out",
+    "type": "text",
+    "default": "the images folder",
+    "choices": [],
+    "help": "PNG path for an image model (default: the images folder)"
+   }
+  ],
+  "help": "usage: coli run [-h] [--model MODEL] [--ram RAM] [--auto-tier]\n                [--no-tune-profile] [--ctx CTX] [--gpu GPU] [--vram VRAM]\n                [--policy {quality,balanced,experimental-fast}]\n                [--repin REPIN] [--xdna] [--cap CAP] [--ngen NGEN]\n                [--topp TOPP] [--topk TOPK]\n                [--effort {minimal,low,medium,high,xhigh}] [--think]\n                [--no-think] [--temp TEMP] [--cluster-workers CLUSTER_WORKERS]\n                [--cluster-coordinator CLUSTER_COORDINATOR] [--size SIZE]\n                [--steps STEPS] [--seed SEED] [--out OUT]\n                [prompt ...]\n\npositional arguments:\n  prompt\n\noptions:\n  -h, --help            show this help message and exit\n  --model MODEL\n  --ram RAM\n  --auto-tier           automatically apply the RAM/VRAM plan\n  --no-tune-profile     ignore a saved measured tuning profile\n  --ctx CTX\n  --gpu GPU             auto, none, or a device list such as 0,1\n  --vram VRAM           total VRAM budget in GB (0=auto)\n  --policy {quality,balanced,experimental-fast}\n                        resource policy (explicit --topk/--topp overrides warn\n                        and proceed)\n  --repin REPIN         adapt RAM/VRAM experts every N tokens\n  --xdna                experimental: run qualified GLM operations on the AMD\n                        XDNA2 NPU (reduced-precision BF16 path; output may\n                        differ; unsupported operations use the normal path)\n  --cap CAP             cache slots/layer (default: auto)\n  --ngen NGEN\n  --topp TOPP\n  --topk TOPK\n  --effort {minimal,low,medium,high,xhigh}\n  --think\n  --no-think\n  --temp TEMP\n  --cluster-workers CLUSTER_WORKERS\n                        comma-separated expert workers, host:port,...\n  --cluster-coordinator CLUSTER_COORDINATOR\n                        control-plane URL used to discover expert workers\n  --size SIZE           image size WxH (image models; default: the engine's)\n  --steps STEPS         denoising steps (image models)\n  --seed SEED           image seed (image models; default: random)\n  --out OUT             PNG path for an image model (default: the images\n                        folder)\n"
+ },
+ "chat": {
+  "args": [
+   {
+    "flags": [
+     "--model"
+    ],
+    "name": "--model",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--ram"
+    ],
+    "name": "--ram",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--auto-tier"
+    ],
+    "name": "--auto-tier",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "automatically apply the RAM/VRAM plan"
+   },
+   {
+    "flags": [
+     "--no-tune-profile"
+    ],
+    "name": "--no-tune-profile",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "ignore a saved measured tuning profile"
+   },
+   {
+    "flags": [
+     "--ctx"
+    ],
+    "name": "--ctx",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--gpu"
+    ],
+    "name": "--gpu",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "auto, none, or a device list such as 0,1"
+   },
+   {
+    "flags": [
+     "--vram"
+    ],
+    "name": "--vram",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "total VRAM budget in GB (0=auto)"
+   },
+   {
+    "flags": [
+     "--policy"
+    ],
+    "name": "--policy",
+    "type": "select",
+    "default": "",
+    "choices": [
+     "quality",
+     "balanced",
+     "experimental-fast"
+    ],
+    "help": "resource policy (explicit --topk/--topp overrides warn and proceed)"
+   },
+   {
+    "flags": [
+     "--repin"
+    ],
+    "name": "--repin",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "adapt RAM/VRAM experts every N tokens"
+   },
+   {
+    "flags": [
+     "--xdna"
+    ],
+    "name": "--xdna",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "experimental: run qualified GLM operations on the AMD XDNA2 NPU (reduced-precision BF16 path; output may differ; unsupported operations use the normal path)"
+   },
+   {
+    "flags": [
+     "--cap"
+    ],
+    "name": "--cap",
+    "type": "text",
+    "default": "auto",
+    "choices": [],
+    "help": "cache slots/layer (default: auto)"
+   },
+   {
+    "flags": [
+     "--ngen"
+    ],
+    "name": "--ngen",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--topp"
+    ],
+    "name": "--topp",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--topk"
+    ],
+    "name": "--topk",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--effort"
+    ],
+    "name": "--effort",
+    "type": "select",
+    "default": "",
+    "choices": [
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--think"
+    ],
+    "name": "--think",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--no-think"
+    ],
+    "name": "--no-think",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--temp"
+    ],
+    "name": "--temp",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--cluster-workers"
+    ],
+    "name": "--cluster-workers",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "comma-separated expert workers, host:port,..."
+   },
+   {
+    "flags": [
+     "--cluster-coordinator"
+    ],
+    "name": "--cluster-coordinator",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "control-plane URL used to discover expert workers"
+   },
+   {
+    "flags": [
+     "--size"
+    ],
+    "name": "--size",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "image size WxH (image models; default: the engine's)"
+   },
+   {
+    "flags": [
+     "--steps"
+    ],
+    "name": "--steps",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "denoising steps (image models)"
+   },
+   {
+    "flags": [
+     "--seed"
+    ],
+    "name": "--seed",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "image seed (image models; default: random)"
+   },
+   {
+    "flags": [
+     "--attach"
+    ],
+    "name": "--attach",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "chat against a running `coli serve` instead of spawning an engine (keeps the model loaded and the expert cache warm across chat sessions). Bare --attach probes localhost:8000."
+   },
+   {
+    "flags": [
+     "--no-attach"
+    ],
+    "name": "--no-attach",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "never auto-attach, always spawn a private engine"
+   },
+   {
+    "flags": [
+     "--api-key"
+    ],
+    "name": "--api-key",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--file"
+    ],
+    "name": "--file",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "a text file or a PDF whose text goes with your first message (repeatable); in the chat, /file PATH does the same for the next one."
+   },
+   {
+    "flags": [
+     "--stats"
+    ],
+    "name": "--stats",
+    "type": "select",
+    "default": "",
+    "choices": [
+     "full",
+     "compact",
+     "off"
+    ],
+    "help": "generation statistics footer after each answer: full (tokens, seconds, tok/s), compact (tokens, tok/s), off. Default from COLI_CHAT_STATS, else full. Counts are exact when the server reports completion_tokens, ~estimated otherwise."
+   }
+  ],
+  "help": "usage: coli chat [-h] [--model MODEL] [--ram RAM] [--auto-tier]\n                 [--no-tune-profile] [--ctx CTX] [--gpu GPU] [--vram VRAM]\n                 [--policy {quality,balanced,experimental-fast}]\n                 [--repin REPIN] [--xdna] [--cap CAP] [--ngen NGEN]\n                 [--topp TOPP] [--topk TOPK]\n                 [--effort {minimal,low,medium,high,xhigh}] [--think]\n                 [--no-think] [--temp TEMP]\n                 [--cluster-workers CLUSTER_WORKERS]\n                 [--cluster-coordinator CLUSTER_COORDINATOR] [--size SIZE]\n                 [--steps STEPS] [--seed SEED] [--attach [ATTACH]]\n                 [--no-attach] [--api-key API_KEY] [--file PATH]\n                 [--stats {full,compact,off}]\n\noptions:\n  -h, --help            show this help message and exit\n  --model MODEL\n  --ram RAM\n  --auto-tier           automatically apply the RAM/VRAM plan\n  --no-tune-profile     ignore a saved measured tuning profile\n  --ctx CTX\n  --gpu GPU             auto, none, or a device list such as 0,1\n  --vram VRAM           total VRAM budget in GB (0=auto)\n  --policy {quality,balanced,experimental-fast}\n                        resource policy (explicit --topk/--topp overrides warn\n                        and proceed)\n  --repin REPIN         adapt RAM/VRAM experts every N tokens\n  --xdna                experimental: run qualified GLM operations on the AMD\n                        XDNA2 NPU (reduced-precision BF16 path; output may\n                        differ; unsupported operations use the normal path)\n  --cap CAP             cache slots/layer (default: auto)\n  --ngen NGEN\n  --topp TOPP\n  --topk TOPK\n  --effort {minimal,low,medium,high,xhigh}\n  --think\n  --no-think\n  --temp TEMP\n  --cluster-workers CLUSTER_WORKERS\n                        comma-separated expert workers, host:port,...\n  --cluster-coordinator CLUSTER_COORDINATOR\n                        control-plane URL used to discover expert workers\n  --size SIZE           image size WxH (image models; default: the engine's)\n  --steps STEPS         denoising steps (image models)\n  --seed SEED           image seed (image models; default: random)\n  --attach [ATTACH]     chat against a running `coli serve` instead of\n                        spawning an engine (keeps the model loaded and the\n                        expert cache warm across chat sessions). Bare --attach\n                        probes localhost:8000.\n  --no-attach           never auto-attach, always spawn a private engine\n  --api-key API_KEY\n  --file PATH           a text file or a PDF whose text goes with your first\n                        message (repeatable); in the chat, /file PATH does the\n                        same for the next one.\n  --stats {full,compact,off}\n                        generation statistics footer after each answer: full\n                        (tokens, seconds, tok/s), compact (tokens, tok/s),\n                        off. Default from COLI_CHAT_STATS, else full. Counts\n                        are exact when the server reports completion_tokens,\n                        ~estimated otherwise.\n"
+ },
+ "tui": {
+  "args": [
+   {
+    "flags": [
+     "--model"
+    ],
+    "name": "--model",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--ram"
+    ],
+    "name": "--ram",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--auto-tier"
+    ],
+    "name": "--auto-tier",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "automatically apply the RAM/VRAM plan"
+   },
+   {
+    "flags": [
+     "--no-tune-profile"
+    ],
+    "name": "--no-tune-profile",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "ignore a saved measured tuning profile"
+   },
+   {
+    "flags": [
+     "--ctx"
+    ],
+    "name": "--ctx",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--gpu"
+    ],
+    "name": "--gpu",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "auto, none, or a device list such as 0,1"
+   },
+   {
+    "flags": [
+     "--vram"
+    ],
+    "name": "--vram",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "total VRAM budget in GB (0=auto)"
+   },
+   {
+    "flags": [
+     "--policy"
+    ],
+    "name": "--policy",
+    "type": "select",
+    "default": "",
+    "choices": [
+     "quality",
+     "balanced",
+     "experimental-fast"
+    ],
+    "help": "resource policy (explicit --topk/--topp overrides warn and proceed)"
+   },
+   {
+    "flags": [
+     "--repin"
+    ],
+    "name": "--repin",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "adapt RAM/VRAM experts every N tokens"
+   },
+   {
+    "flags": [
+     "--xdna"
+    ],
+    "name": "--xdna",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "experimental: run qualified GLM operations on the AMD XDNA2 NPU (reduced-precision BF16 path; output may differ; unsupported operations use the normal path)"
+   },
+   {
+    "flags": [
+     "--cap"
+    ],
+    "name": "--cap",
+    "type": "text",
+    "default": "auto",
+    "choices": [],
+    "help": "cache slots/layer (default: auto)"
+   },
+   {
+    "flags": [
+     "--ngen"
+    ],
+    "name": "--ngen",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--topp"
+    ],
+    "name": "--topp",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--topk"
+    ],
+    "name": "--topk",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--effort"
+    ],
+    "name": "--effort",
+    "type": "select",
+    "default": "",
+    "choices": [
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--think"
+    ],
+    "name": "--think",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--no-think"
+    ],
+    "name": "--no-think",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--temp"
+    ],
+    "name": "--temp",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--cluster-workers"
+    ],
+    "name": "--cluster-workers",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "comma-separated expert workers, host:port,..."
+   },
+   {
+    "flags": [
+     "--cluster-coordinator"
+    ],
+    "name": "--cluster-coordinator",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "control-plane URL used to discover expert workers"
+   },
+   {
+    "flags": [
+     "--attach"
+    ],
+    "name": "--attach",
+    "type": "text",
+    "default": "http://127.0.0.1:8000 when it answers",
+    "choices": [],
+    "help": "the coli serve to use (default: http://127.0.0.1:8000 when it answers)"
+   },
+   {
+    "flags": [
+     "--no-attach"
+    ],
+    "name": "--no-attach",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "always start a server for --model"
+   },
+   {
+    "flags": [
+     "--api-key"
+    ],
+    "name": "--api-key",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   }
+  ],
+  "help": "usage: coli tui [-h] [--model MODEL] [--ram RAM] [--auto-tier]\n                [--no-tune-profile] [--ctx CTX] [--gpu GPU] [--vram VRAM]\n                [--policy {quality,balanced,experimental-fast}]\n                [--repin REPIN] [--xdna] [--cap CAP] [--ngen NGEN]\n                [--topp TOPP] [--topk TOPK]\n                [--effort {minimal,low,medium,high,xhigh}] [--think]\n                [--no-think] [--temp TEMP] [--cluster-workers CLUSTER_WORKERS]\n                [--cluster-coordinator CLUSTER_COORDINATOR] [--attach URL]\n                [--no-attach] [--api-key API_KEY]\n\noptions:\n  -h, --help            show this help message and exit\n  --model MODEL\n  --ram RAM\n  --auto-tier           automatically apply the RAM/VRAM plan\n  --no-tune-profile     ignore a saved measured tuning profile\n  --ctx CTX\n  --gpu GPU             auto, none, or a device list such as 0,1\n  --vram VRAM           total VRAM budget in GB (0=auto)\n  --policy {quality,balanced,experimental-fast}\n                        resource policy (explicit --topk/--topp overrides warn\n                        and proceed)\n  --repin REPIN         adapt RAM/VRAM experts every N tokens\n  --xdna                experimental: run qualified GLM operations on the AMD\n                        XDNA2 NPU (reduced-precision BF16 path; output may\n                        differ; unsupported operations use the normal path)\n  --cap CAP             cache slots/layer (default: auto)\n  --ngen NGEN\n  --topp TOPP\n  --topk TOPK\n  --effort {minimal,low,medium,high,xhigh}\n  --think\n  --no-think\n  --temp TEMP\n  --cluster-workers CLUSTER_WORKERS\n                        comma-separated expert workers, host:port,...\n  --cluster-coordinator CLUSTER_COORDINATOR\n                        control-plane URL used to discover expert workers\n  --attach URL          the coli serve to use (default: http://127.0.0.1:8000\n                        when it answers)\n  --no-attach           always start a server for --model\n  --api-key API_KEY\n"
+ },
+ "serve": {
+  "args": [
+   {
+    "flags": [
+     "--model"
+    ],
+    "name": "--model",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--ram"
+    ],
+    "name": "--ram",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--auto-tier"
+    ],
+    "name": "--auto-tier",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "automatically apply the RAM/VRAM plan"
+   },
+   {
+    "flags": [
+     "--no-tune-profile"
+    ],
+    "name": "--no-tune-profile",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "ignore a saved measured tuning profile"
+   },
+   {
+    "flags": [
+     "--ctx"
+    ],
+    "name": "--ctx",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--gpu"
+    ],
+    "name": "--gpu",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "auto, none, or a device list such as 0,1"
+   },
+   {
+    "flags": [
+     "--vram"
+    ],
+    "name": "--vram",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "total VRAM budget in GB (0=auto)"
+   },
+   {
+    "flags": [
+     "--policy"
+    ],
+    "name": "--policy",
+    "type": "select",
+    "default": "",
+    "choices": [
+     "quality",
+     "balanced",
+     "experimental-fast"
+    ],
+    "help": "resource policy (explicit --topk/--topp overrides warn and proceed)"
+   },
+   {
+    "flags": [
+     "--repin"
+    ],
+    "name": "--repin",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "adapt RAM/VRAM experts every N tokens"
+   },
+   {
+    "flags": [
+     "--xdna"
+    ],
+    "name": "--xdna",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "experimental: run qualified GLM operations on the AMD XDNA2 NPU (reduced-precision BF16 path; output may differ; unsupported operations use the normal path)"
+   },
+   {
+    "flags": [
+     "--cap"
+    ],
+    "name": "--cap",
+    "type": "text",
+    "default": "auto",
+    "choices": [],
+    "help": "cache slots/layer (default: auto)"
+   },
+   {
+    "flags": [
+     "--ngen"
+    ],
+    "name": "--ngen",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--topp"
+    ],
+    "name": "--topp",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--topk"
+    ],
+    "name": "--topk",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--effort"
+    ],
+    "name": "--effort",
+    "type": "select",
+    "default": "",
+    "choices": [
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--think"
+    ],
+    "name": "--think",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--no-think"
+    ],
+    "name": "--no-think",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--temp"
+    ],
+    "name": "--temp",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--cluster-workers"
+    ],
+    "name": "--cluster-workers",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "comma-separated expert workers, host:port,..."
+   },
+   {
+    "flags": [
+     "--cluster-coordinator"
+    ],
+    "name": "--cluster-coordinator",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "control-plane URL used to discover expert workers"
+   },
+   {
+    "flags": [
+     "--host"
+    ],
+    "name": "--host",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--port"
+    ],
+    "name": "--port",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--model-id"
+    ],
+    "name": "--model-id",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--api-key"
+    ],
+    "name": "--api-key",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--cors-origin"
+    ],
+    "name": "--cors-origin",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "allowed browser origin, repeatable; plain values replace the default list, +ORIGIN adds to it"
+   },
+   {
+    "flags": [
+     "--max-queue"
+    ],
+    "name": "--max-queue",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--queue-timeout"
+    ],
+    "name": "--queue-timeout",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--kv-slots"
+    ],
+    "name": "--kv-slots",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--allowed-host"
+    ],
+    "name": "--allowed-host",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "additional Host header accepted by the DNS-rebinding guard; repeat as needed"
+   }
+  ],
+  "help": "usage: coli serve [-h] [--model MODEL] [--ram RAM] [--auto-tier]\n                  [--no-tune-profile] [--ctx CTX] [--gpu GPU] [--vram VRAM]\n                  [--policy {quality,balanced,experimental-fast}]\n                  [--repin REPIN] [--xdna] [--cap CAP] [--ngen NGEN]\n                  [--topp TOPP] [--topk TOPK]\n                  [--effort {minimal,low,medium,high,xhigh}] [--think]\n                  [--no-think] [--temp TEMP]\n                  [--cluster-workers CLUSTER_WORKERS]\n                  [--cluster-coordinator CLUSTER_COORDINATOR] [--host HOST]\n                  [--port PORT] [--model-id MODEL_ID] [--api-key API_KEY]\n                  [--cors-origin CORS_ORIGIN] [--max-queue MAX_QUEUE]\n                  [--queue-timeout QUEUE_TIMEOUT] [--kv-slots KV_SLOTS]\n                  [--allowed-host ALLOWED_HOST]\n\noptions:\n  -h, --help            show this help message and exit\n  --model MODEL\n  --ram RAM\n  --auto-tier           automatically apply the RAM/VRAM plan\n  --no-tune-profile     ignore a saved measured tuning profile\n  --ctx CTX\n  --gpu GPU             auto, none, or a device list such as 0,1\n  --vram VRAM           total VRAM budget in GB (0=auto)\n  --policy {quality,balanced,experimental-fast}\n                        resource policy (explicit --topk/--topp overrides warn\n                        and proceed)\n  --repin REPIN         adapt RAM/VRAM experts every N tokens\n  --xdna                experimental: run qualified GLM operations on the AMD\n                        XDNA2 NPU (reduced-precision BF16 path; output may\n                        differ; unsupported operations use the normal path)\n  --cap CAP             cache slots/layer (default: auto)\n  --ngen NGEN\n  --topp TOPP\n  --topk TOPK\n  --effort {minimal,low,medium,high,xhigh}\n  --think\n  --no-think\n  --temp TEMP\n  --cluster-workers CLUSTER_WORKERS\n                        comma-separated expert workers, host:port,...\n  --cluster-coordinator CLUSTER_COORDINATOR\n                        control-plane URL used to discover expert workers\n  --host HOST\n  --port PORT\n  --model-id MODEL_ID\n  --api-key API_KEY\n  --cors-origin CORS_ORIGIN\n                        allowed browser origin, repeatable; plain values\n                        replace the default list, +ORIGIN adds to it\n  --max-queue MAX_QUEUE\n  --queue-timeout QUEUE_TIMEOUT\n  --kv-slots KV_SLOTS\n  --allowed-host ALLOWED_HOST\n                        additional Host header accepted by the DNS-rebinding\n                        guard; repeat as needed\n"
+ },
+ "cluster": {
+  "args": [],
+  "help": "usage: coli cluster [-h] {coordinator,worker} ...\n\npositional arguments:\n  {coordinator,worker}\n    coordinator         serve worker registration and discovery\n    worker              serve disk-backed expert compute\n\noptions:\n  -h, --help            show this help message and exit\n"
+ },
+ "stop": {
+  "args": [
+   {
+    "flags": [
+     "--model"
+    ],
+    "name": "--model",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--ram"
+    ],
+    "name": "--ram",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--auto-tier"
+    ],
+    "name": "--auto-tier",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "automatically apply the RAM/VRAM plan"
+   },
+   {
+    "flags": [
+     "--no-tune-profile"
+    ],
+    "name": "--no-tune-profile",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "ignore a saved measured tuning profile"
+   },
+   {
+    "flags": [
+     "--ctx"
+    ],
+    "name": "--ctx",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--gpu"
+    ],
+    "name": "--gpu",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "auto, none, or a device list such as 0,1"
+   },
+   {
+    "flags": [
+     "--vram"
+    ],
+    "name": "--vram",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "total VRAM budget in GB (0=auto)"
+   },
+   {
+    "flags": [
+     "--policy"
+    ],
+    "name": "--policy",
+    "type": "select",
+    "default": "",
+    "choices": [
+     "quality",
+     "balanced",
+     "experimental-fast"
+    ],
+    "help": "resource policy (explicit --topk/--topp overrides warn and proceed)"
+   },
+   {
+    "flags": [
+     "--repin"
+    ],
+    "name": "--repin",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "adapt RAM/VRAM experts every N tokens"
+   },
+   {
+    "flags": [
+     "--xdna"
+    ],
+    "name": "--xdna",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "experimental: run qualified GLM operations on the AMD XDNA2 NPU (reduced-precision BF16 path; output may differ; unsupported operations use the normal path)"
+   },
+   {
+    "flags": [
+     "--cap"
+    ],
+    "name": "--cap",
+    "type": "text",
+    "default": "auto",
+    "choices": [],
+    "help": "cache slots/layer (default: auto)"
+   },
+   {
+    "flags": [
+     "--ngen"
+    ],
+    "name": "--ngen",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--topp"
+    ],
+    "name": "--topp",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--topk"
+    ],
+    "name": "--topk",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--effort"
+    ],
+    "name": "--effort",
+    "type": "select",
+    "default": "",
+    "choices": [
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--think"
+    ],
+    "name": "--think",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--no-think"
+    ],
+    "name": "--no-think",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--temp"
+    ],
+    "name": "--temp",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--cluster-workers"
+    ],
+    "name": "--cluster-workers",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "comma-separated expert workers, host:port,..."
+   },
+   {
+    "flags": [
+     "--cluster-coordinator"
+    ],
+    "name": "--cluster-coordinator",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "control-plane URL used to discover expert workers"
+   },
+   {
+    "flags": [
+     "--port"
+    ],
+    "name": "--port",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "port of the server to stop (default 8000, or the one `coli setup` configured)"
+   },
+   {
+    "flags": [
+     "--dry-run"
+    ],
+    "name": "--dry-run",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": ""
+   }
+  ],
+  "help": "usage: coli stop [-h] [--model MODEL] [--ram RAM] [--auto-tier]\n                 [--no-tune-profile] [--ctx CTX] [--gpu GPU] [--vram VRAM]\n                 [--policy {quality,balanced,experimental-fast}]\n                 [--repin REPIN] [--xdna] [--cap CAP] [--ngen NGEN]\n                 [--topp TOPP] [--topk TOPK]\n                 [--effort {minimal,low,medium,high,xhigh}] [--think]\n                 [--no-think] [--temp TEMP]\n                 [--cluster-workers CLUSTER_WORKERS]\n                 [--cluster-coordinator CLUSTER_COORDINATOR] [--port PORT]\n                 [--dry-run]\n\noptions:\n  -h, --help            show this help message and exit\n  --model MODEL\n  --ram RAM\n  --auto-tier           automatically apply the RAM/VRAM plan\n  --no-tune-profile     ignore a saved measured tuning profile\n  --ctx CTX\n  --gpu GPU             auto, none, or a device list such as 0,1\n  --vram VRAM           total VRAM budget in GB (0=auto)\n  --policy {quality,balanced,experimental-fast}\n                        resource policy (explicit --topk/--topp overrides warn\n                        and proceed)\n  --repin REPIN         adapt RAM/VRAM experts every N tokens\n  --xdna                experimental: run qualified GLM operations on the AMD\n                        XDNA2 NPU (reduced-precision BF16 path; output may\n                        differ; unsupported operations use the normal path)\n  --cap CAP             cache slots/layer (default: auto)\n  --ngen NGEN\n  --topp TOPP\n  --topk TOPK\n  --effort {minimal,low,medium,high,xhigh}\n  --think\n  --no-think\n  --temp TEMP\n  --cluster-workers CLUSTER_WORKERS\n                        comma-separated expert workers, host:port,...\n  --cluster-coordinator CLUSTER_COORDINATOR\n                        control-plane URL used to discover expert workers\n  --port PORT           port of the server to stop (default 8000, or the one\n                        `coli setup` configured)\n  --dry-run\n"
+ },
+ "web": {
+  "args": [
+   {
+    "flags": [
+     "--model"
+    ],
+    "name": "--model",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--ram"
+    ],
+    "name": "--ram",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--auto-tier"
+    ],
+    "name": "--auto-tier",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "automatically apply the RAM/VRAM plan"
+   },
+   {
+    "flags": [
+     "--no-tune-profile"
+    ],
+    "name": "--no-tune-profile",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "ignore a saved measured tuning profile"
+   },
+   {
+    "flags": [
+     "--ctx"
+    ],
+    "name": "--ctx",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--gpu"
+    ],
+    "name": "--gpu",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "auto, none, or a device list such as 0,1"
+   },
+   {
+    "flags": [
+     "--vram"
+    ],
+    "name": "--vram",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "total VRAM budget in GB (0=auto)"
+   },
+   {
+    "flags": [
+     "--policy"
+    ],
+    "name": "--policy",
+    "type": "select",
+    "default": "",
+    "choices": [
+     "quality",
+     "balanced",
+     "experimental-fast"
+    ],
+    "help": "resource policy (explicit --topk/--topp overrides warn and proceed)"
+   },
+   {
+    "flags": [
+     "--repin"
+    ],
+    "name": "--repin",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "adapt RAM/VRAM experts every N tokens"
+   },
+   {
+    "flags": [
+     "--xdna"
+    ],
+    "name": "--xdna",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "experimental: run qualified GLM operations on the AMD XDNA2 NPU (reduced-precision BF16 path; output may differ; unsupported operations use the normal path)"
+   },
+   {
+    "flags": [
+     "--cap"
+    ],
+    "name": "--cap",
+    "type": "text",
+    "default": "auto",
+    "choices": [],
+    "help": "cache slots/layer (default: auto)"
+   },
+   {
+    "flags": [
+     "--ngen"
+    ],
+    "name": "--ngen",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--topp"
+    ],
+    "name": "--topp",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--topk"
+    ],
+    "name": "--topk",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--effort"
+    ],
+    "name": "--effort",
+    "type": "select",
+    "default": "",
+    "choices": [
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--think"
+    ],
+    "name": "--think",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--no-think"
+    ],
+    "name": "--no-think",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--temp"
+    ],
+    "name": "--temp",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--cluster-workers"
+    ],
+    "name": "--cluster-workers",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "comma-separated expert workers, host:port,..."
+   },
+   {
+    "flags": [
+     "--cluster-coordinator"
+    ],
+    "name": "--cluster-coordinator",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "control-plane URL used to discover expert workers"
+   },
+   {
+    "flags": [
+     "--ui-port"
+    ],
+    "name": "--ui-port",
+    "type": "text",
+    "default": "the API's --port + 790, 8790 for 8000",
+    "choices": [],
+    "help": "the chat UI's port (default: the API's --port + 790, 8790 for 8000)"
+   },
+   {
+    "flags": [
+     "--host"
+    ],
+    "name": "--host",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--port"
+    ],
+    "name": "--port",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--model-id"
+    ],
+    "name": "--model-id",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--api-key"
+    ],
+    "name": "--api-key",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--cors-origin"
+    ],
+    "name": "--cors-origin",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "allowed browser origin, repeatable; plain values replace the default list, +ORIGIN adds to it"
+   },
+   {
+    "flags": [
+     "--max-queue"
+    ],
+    "name": "--max-queue",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--queue-timeout"
+    ],
+    "name": "--queue-timeout",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--kv-slots"
+    ],
+    "name": "--kv-slots",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--allowed-host"
+    ],
+    "name": "--allowed-host",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "additional Host header accepted by the DNS-rebinding guard; repeat as needed"
+   },
+   {
+    "flags": [
+     "--no-browser"
+    ],
+    "name": "--no-browser",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "don't auto-open the browser"
+   },
+   {
+    "flags": [
+     "--no-ui"
+    ],
+    "name": "--no-ui",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "the API alone, without the chat UI (the desktop app shows its own)"
+   }
+  ],
+  "help": "usage: coli web [-h] [--model MODEL] [--ram RAM] [--auto-tier]\n                [--no-tune-profile] [--ctx CTX] [--gpu GPU] [--vram VRAM]\n                [--policy {quality,balanced,experimental-fast}]\n                [--repin REPIN] [--xdna] [--cap CAP] [--ngen NGEN]\n                [--topp TOPP] [--topk TOPK]\n                [--effort {minimal,low,medium,high,xhigh}] [--think]\n                [--no-think] [--temp TEMP] [--cluster-workers CLUSTER_WORKERS]\n                [--cluster-coordinator CLUSTER_COORDINATOR]\n                [--ui-port UI_PORT] [--host HOST] [--port PORT]\n                [--model-id MODEL_ID] [--api-key API_KEY]\n                [--cors-origin CORS_ORIGIN] [--max-queue MAX_QUEUE]\n                [--queue-timeout QUEUE_TIMEOUT] [--kv-slots KV_SLOTS]\n                [--allowed-host ALLOWED_HOST] [--no-browser] [--no-ui]\n\noptions:\n  -h, --help            show this help message and exit\n  --model MODEL\n  --ram RAM\n  --auto-tier           automatically apply the RAM/VRAM plan\n  --no-tune-profile     ignore a saved measured tuning profile\n  --ctx CTX\n  --gpu GPU             auto, none, or a device list such as 0,1\n  --vram VRAM           total VRAM budget in GB (0=auto)\n  --policy {quality,balanced,experimental-fast}\n                        resource policy (explicit --topk/--topp overrides warn\n                        and proceed)\n  --repin REPIN         adapt RAM/VRAM experts every N tokens\n  --xdna                experimental: run qualified GLM operations on the AMD\n                        XDNA2 NPU (reduced-precision BF16 path; output may\n                        differ; unsupported operations use the normal path)\n  --cap CAP             cache slots/layer (default: auto)\n  --ngen NGEN\n  --topp TOPP\n  --topk TOPK\n  --effort {minimal,low,medium,high,xhigh}\n  --think\n  --no-think\n  --temp TEMP\n  --cluster-workers CLUSTER_WORKERS\n                        comma-separated expert workers, host:port,...\n  --cluster-coordinator CLUSTER_COORDINATOR\n                        control-plane URL used to discover expert workers\n  --ui-port UI_PORT     the chat UI's port (default: the API's --port + 790,\n                        8790 for 8000)\n  --host HOST\n  --port PORT\n  --model-id MODEL_ID\n  --api-key API_KEY\n  --cors-origin CORS_ORIGIN\n                        allowed browser origin, repeatable; plain values\n                        replace the default list, +ORIGIN adds to it\n  --max-queue MAX_QUEUE\n  --queue-timeout QUEUE_TIMEOUT\n  --kv-slots KV_SLOTS\n  --allowed-host ALLOWED_HOST\n                        additional Host header accepted by the DNS-rebinding\n                        guard; repeat as needed\n  --no-browser          don't auto-open the browser\n  --no-ui               the API alone, without the chat UI (the desktop app\n                        shows its own)\n"
+ },
+ "ui": {
+  "args": [
+   {
+    "flags": [
+     "--host"
+    ],
+    "name": "--host",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--port"
+    ],
+    "name": "--port",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--backend"
+    ],
+    "name": "--backend",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "the gateway's address (coli serve's default)"
+   },
+   {
+    "flags": [
+     "--models-backend"
+    ],
+    "name": "--models-backend",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "the Models page's service on the engine's machine (python3 ui/models.py there), when the gateway is elsewhere; with a gateway on this machine it runs here"
+   },
+   {
+    "flags": [
+     "--models-dir"
+    ],
+    "name": "--models-dir",
+    "type": "text",
+    "default": "the folder coli setup uses, ~/colibri-models",
+    "choices": [],
+    "help": "where models are, for the Models page (default: the folder coli setup uses, ~/colibri-models)"
+   },
+   {
+    "flags": [
+     "--searx"
+    ],
+    "name": "--searx",
+    "type": "text",
+    "default": "DuckDuckGo's HTML results",
+    "choices": [],
+    "help": "a SearXNG instance for the chat's web search (default: DuckDuckGo's HTML results)"
+   },
+   {
+    "flags": [
+     "--no-browser"
+    ],
+    "name": "--no-browser",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "don't open the browser"
+   }
+  ],
+  "help": "usage: coli ui [-h] [--host HOST] [--port PORT] [--backend BACKEND]\n               [--models-backend MODELS_BACKEND] [--models-dir DIR]\n               [--searx SEARX] [--no-browser]\n\noptions:\n  -h, --help            show this help message and exit\n  --host HOST\n  --port PORT\n  --backend BACKEND     the gateway's address (coli serve's default)\n  --models-backend MODELS_BACKEND\n                        the Models page's service on the engine's machine\n                        (python3 ui/models.py there), when the gateway is\n                        elsewhere; with a gateway on this machine it runs here\n  --models-dir DIR      where models are, for the Models page (default: the\n                        folder coli setup uses, ~/colibri-models)\n  --searx SEARX         a SearXNG instance for the chat's web search (default:\n                        DuckDuckGo's HTML results)\n  --no-browser          don't open the browser\n"
+ },
+ "setup": {
+  "args": [
+   {
+    "flags": [
+     "--model"
+    ],
+    "name": "--model",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "catalog model to install (see --list); default: the recommendation"
+   },
+   {
+    "flags": [
+     "--model-dir"
+    ],
+    "name": "--model-dir",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "use a model already on disk instead of downloading one"
+   },
+   {
+    "flags": [
+     "--dir"
+    ],
+    "name": "--dir",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "folder for downloaded models (default ~/colibri- models)"
+   },
+   {
+    "flags": [
+     "--backend"
+    ],
+    "name": "--backend",
+    "type": "select",
+    "default": "",
+    "choices": [
+     "auto",
+     "cpu",
+     "vulkan",
+     "cuda"
+    ],
+    "help": "engine build: auto (default) picks CUDA when the toolkit builds for the card, then Vulkan, then the CPU, and a build that fails falls back to the next"
+   },
+   {
+    "flags": [
+     "--no-gpu"
+    ],
+    "name": "--no-gpu",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "same as --backend cpu"
+   },
+   {
+    "flags": [
+     "--host"
+    ],
+    "name": "--host",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "address to serve on (default 127.0.0.1)"
+   },
+   {
+    "flags": [
+     "--port"
+    ],
+    "name": "--port",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "port to serve on (default 8000)"
+   },
+   {
+    "flags": [
+     "--ctx"
+    ],
+    "name": "--ctx",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "context the server starts with, kept for `coli start` (0: automatic, from the memory there is)"
+   },
+   {
+    "flags": [
+     "--no-start"
+    ],
+    "name": "--no-start",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "set up, but do not start the server"
+   },
+   {
+    "flags": [
+     "--background"
+    ],
+    "name": "--background",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "start the server in the background (log in the setup folder)"
+   },
+   {
+    "flags": [
+     "--no-browser"
+    ],
+    "name": "--no-browser",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "do not open the browser"
+   },
+   {
+    "flags": [
+     "--reconfigure"
+    ],
+    "name": "--reconfigure",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "choose again even if a setup is already complete"
+   },
+   {
+    "flags": [
+     "--list"
+    ],
+    "name": "--list",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "list the catalog against this machine and exit"
+   },
+   {
+    "flags": [
+     "--all"
+    ],
+    "name": "--all",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "also show the models that do not fit"
+   },
+   {
+    "flags": [
+     "--via-windows"
+    ],
+    "name": "--via-windows",
+    "type": "select",
+    "default": "",
+    "choices": [
+     "auto",
+     "yes",
+     "no"
+    ],
+    "help": "WSL only: download through Windows' curl.exe (auto: when it measures faster)"
+   },
+   {
+    "flags": [
+     "--no-verify"
+    ],
+    "name": "--no-verify",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "skip the checksum of downloaded files"
+   },
+   {
+    "flags": [
+     "--json"
+    ],
+    "name": "--json",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "machine-readable result; implies --yes and a background start"
+   }
+  ],
+  "help": "usage: coli setup [-h] [--yes] [--model ID] [--model-dir DIR] [--dir DIR]\n                  [--backend {auto,cpu,vulkan,cuda}] [--no-gpu] [--host HOST]\n                  [--port PORT] [--ctx TOKENS] [--no-start] [--background]\n                  [--no-browser] [--reconfigure] [--list] [--all]\n                  [--via-windows {auto,yes,no}] [--no-verify] [--json]\n\noptions:\n  -h, --help            show this help message and exit\n  --yes, -y             non-interactive: take the recommendation and every\n                        default\n  --model ID            catalog model to install (see --list); default: the\n                        recommendation\n  --model-dir DIR       use a model already on disk instead of downloading one\n  --dir DIR             folder for downloaded models (default ~/colibri-\n                        models)\n  --backend {auto,cpu,vulkan,cuda}\n                        engine build: auto (default) picks CUDA when the\n                        toolkit builds for the card, then Vulkan, then the\n                        CPU, and a build that fails falls back to the next\n  --no-gpu              same as --backend cpu\n  --host HOST           address to serve on (default 127.0.0.1)\n  --port PORT           port to serve on (default 8000)\n  --ctx TOKENS          context the server starts with, kept for `coli start`\n                        (0: automatic, from the memory there is)\n  --no-start            set up, but do not start the server\n  --background          start the server in the background (log in the setup\n                        folder)\n  --no-browser          do not open the browser\n  --reconfigure         choose again even if a setup is already complete\n  --list                list the catalog against this machine and exit\n  --all                 also show the models that do not fit\n  --via-windows {auto,yes,no}\n                        WSL only: download through Windows' curl.exe (auto:\n                        when it measures faster)\n  --no-verify           skip the checksum of downloaded files\n  --json                machine-readable result; implies --yes and a\n                        background start\n"
+ },
+ "start": {
+  "args": [
+   {
+    "flags": [
+     "--background"
+    ],
+    "name": "--background",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "run in the background"
+   },
+   {
+    "flags": [
+     "--no-browser"
+    ],
+    "name": "--no-browser",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "do not open the browser"
+   },
+   {
+    "flags": [
+     "--no-ui"
+    ],
+    "name": "--no-ui",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "the API alone, without the chat UI (the desktop app shows its"
+   },
+   {
+    "flags": [
+     "--json"
+    ],
+    "name": "--json",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "background start, JSON status out"
+   }
+  ],
+  "help": "usage: coli start [-h] [--background] [--no-browser] [--no-ui] [--json]\n\noptions:\n  -h, --help    show this help message and exit\n  --background  run in the background\n  --no-browser  do not open the browser\n  --no-ui       the API alone, without the chat UI (the desktop app shows its\n                own)\n  --json        background start, JSON status out\n"
+ },
+ "status": {
+  "args": [
+   {
+    "flags": [
+     "--json"
+    ],
+    "name": "--json",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": ""
+   }
+  ],
+  "help": "usage: coli status [-h] [--json]\n\noptions:\n  -h, --help  show this help message and exit\n  --json\n"
+ },
+ "logs": {
+  "args": [
+   {
+    "flags": [
+     "--install"
+    ],
+    "name": "--install",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "the install log instead of the server's"
+   }
+  ],
+  "help": "usage: coli logs [-h] [-n LINES] [--install]\n\noptions:\n  -h, --help         show this help message and exit\n  -n, --lines LINES\n  --install          the install log instead of the server's\n"
+ },
+ "mcp": {
+  "args": [],
+  "help": "usage: coli mcp [-h]\n\noptions:\n  -h, --help  show this help message and exit\n"
+ },
+ "bench": {
+  "args": [
+   {
+    "flags": [
+     "--model"
+    ],
+    "name": "--model",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--ram"
+    ],
+    "name": "--ram",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--auto-tier"
+    ],
+    "name": "--auto-tier",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "automatically apply the RAM/VRAM plan"
+   },
+   {
+    "flags": [
+     "--no-tune-profile"
+    ],
+    "name": "--no-tune-profile",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "ignore a saved measured tuning profile"
+   },
+   {
+    "flags": [
+     "--ctx"
+    ],
+    "name": "--ctx",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--gpu"
+    ],
+    "name": "--gpu",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "auto, none, or a device list such as 0,1"
+   },
+   {
+    "flags": [
+     "--vram"
+    ],
+    "name": "--vram",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "total VRAM budget in GB (0=auto)"
+   },
+   {
+    "flags": [
+     "--policy"
+    ],
+    "name": "--policy",
+    "type": "select",
+    "default": "",
+    "choices": [
+     "quality",
+     "balanced",
+     "experimental-fast"
+    ],
+    "help": "resource policy (explicit --topk/--topp overrides warn and proceed)"
+   },
+   {
+    "flags": [
+     "--repin"
+    ],
+    "name": "--repin",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "adapt RAM/VRAM experts every N tokens"
+   },
+   {
+    "flags": [
+     "--xdna"
+    ],
+    "name": "--xdna",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "experimental: run qualified GLM operations on the AMD XDNA2 NPU (reduced-precision BF16 path; output may differ; unsupported operations use the normal path)"
+   },
+   {
+    "flags": [
+     "--cap"
+    ],
+    "name": "--cap",
+    "type": "text",
+    "default": "auto",
+    "choices": [],
+    "help": "cache slots/layer (default: auto)"
+   },
+   {
+    "flags": [
+     "--ngen"
+    ],
+    "name": "--ngen",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--topp"
+    ],
+    "name": "--topp",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--topk"
+    ],
+    "name": "--topk",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--effort"
+    ],
+    "name": "--effort",
+    "type": "select",
+    "default": "",
+    "choices": [
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--think"
+    ],
+    "name": "--think",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--no-think"
+    ],
+    "name": "--no-think",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--temp"
+    ],
+    "name": "--temp",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--cluster-workers"
+    ],
+    "name": "--cluster-workers",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "comma-separated expert workers, host:port,..."
+   },
+   {
+    "flags": [
+     "--cluster-coordinator"
+    ],
+    "name": "--cluster-coordinator",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "control-plane URL used to discover expert workers"
+   },
+   {
+    "flags": [
+     "--limit"
+    ],
+    "name": "--limit",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--data"
+    ],
+    "name": "--data",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   }
+  ],
+  "help": "usage: coli bench [-h] [--model MODEL] [--ram RAM] [--auto-tier]\n                  [--no-tune-profile] [--ctx CTX] [--gpu GPU] [--vram VRAM]\n                  [--policy {quality,balanced,experimental-fast}]\n                  [--repin REPIN] [--xdna] [--cap CAP] [--ngen NGEN]\n                  [--topp TOPP] [--topk TOPK]\n                  [--effort {minimal,low,medium,high,xhigh}] [--think]\n                  [--no-think] [--temp TEMP]\n                  [--cluster-workers CLUSTER_WORKERS]\n                  [--cluster-coordinator CLUSTER_COORDINATOR] [--limit LIMIT]\n                  [--data DATA]\n                  [tasks ...]\n\npositional arguments:\n  tasks\n\noptions:\n  -h, --help            show this help message and exit\n  --model MODEL\n  --ram RAM\n  --auto-tier           automatically apply the RAM/VRAM plan\n  --no-tune-profile     ignore a saved measured tuning profile\n  --ctx CTX\n  --gpu GPU             auto, none, or a device list such as 0,1\n  --vram VRAM           total VRAM budget in GB (0=auto)\n  --policy {quality,balanced,experimental-fast}\n                        resource policy (explicit --topk/--topp overrides warn\n                        and proceed)\n  --repin REPIN         adapt RAM/VRAM experts every N tokens\n  --xdna                experimental: run qualified GLM operations on the AMD\n                        XDNA2 NPU (reduced-precision BF16 path; output may\n                        differ; unsupported operations use the normal path)\n  --cap CAP             cache slots/layer (default: auto)\n  --ngen NGEN\n  --topp TOPP\n  --topk TOPK\n  --effort {minimal,low,medium,high,xhigh}\n  --think\n  --no-think\n  --temp TEMP\n  --cluster-workers CLUSTER_WORKERS\n                        comma-separated expert workers, host:port,...\n  --cluster-coordinator CLUSTER_COORDINATOR\n                        control-plane URL used to discover expert workers\n  --limit LIMIT\n  --data DATA\n"
+ },
+ "import": {
+  "args": [
+   {
+    "flags": [
+     "--model"
+    ],
+    "name": "--model",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--ram"
+    ],
+    "name": "--ram",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--auto-tier"
+    ],
+    "name": "--auto-tier",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "automatically apply the RAM/VRAM plan"
+   },
+   {
+    "flags": [
+     "--no-tune-profile"
+    ],
+    "name": "--no-tune-profile",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "ignore a saved measured tuning profile"
+   },
+   {
+    "flags": [
+     "--ctx"
+    ],
+    "name": "--ctx",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--gpu"
+    ],
+    "name": "--gpu",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "auto, none, or a device list such as 0,1"
+   },
+   {
+    "flags": [
+     "--vram"
+    ],
+    "name": "--vram",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "total VRAM budget in GB (0=auto)"
+   },
+   {
+    "flags": [
+     "--policy"
+    ],
+    "name": "--policy",
+    "type": "select",
+    "default": "",
+    "choices": [
+     "quality",
+     "balanced",
+     "experimental-fast"
+    ],
+    "help": "resource policy (explicit --topk/--topp overrides warn and proceed)"
+   },
+   {
+    "flags": [
+     "--repin"
+    ],
+    "name": "--repin",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "adapt RAM/VRAM experts every N tokens"
+   },
+   {
+    "flags": [
+     "--xdna"
+    ],
+    "name": "--xdna",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "experimental: run qualified GLM operations on the AMD XDNA2 NPU (reduced-precision BF16 path; output may differ; unsupported operations use the normal path)"
+   },
+   {
+    "flags": [
+     "--cap"
+    ],
+    "name": "--cap",
+    "type": "text",
+    "default": "auto",
+    "choices": [],
+    "help": "cache slots/layer (default: auto)"
+   },
+   {
+    "flags": [
+     "--ngen"
+    ],
+    "name": "--ngen",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--topp"
+    ],
+    "name": "--topp",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--topk"
+    ],
+    "name": "--topk",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--effort"
+    ],
+    "name": "--effort",
+    "type": "select",
+    "default": "",
+    "choices": [
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--think"
+    ],
+    "name": "--think",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--no-think"
+    ],
+    "name": "--no-think",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--temp"
+    ],
+    "name": "--temp",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--cluster-workers"
+    ],
+    "name": "--cluster-workers",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "comma-separated expert workers, host:port,..."
+   },
+   {
+    "flags": [
+     "--cluster-coordinator"
+    ],
+    "name": "--cluster-coordinator",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "control-plane URL used to discover expert workers"
+   },
+   {
+    "flags": [
+     "--out"
+    ],
+    "name": "--out",
+    "type": "text",
+    "default": "next to the GGUF, NAME.colibri",
+    "choices": [],
+    "help": "model directory to write (default: next to the GGUF, NAME.colibri)"
+   },
+   {
+    "flags": [
+     "--mode"
+    ],
+    "name": "--mode",
+    "type": "select",
+    "default": "",
+    "choices": [
+     "link",
+     "copy"
+    ],
+    "help": "link: read the GGUF in place (default); copy: write the colibri container too"
+   },
+   {
+    "flags": [
+     "--mtp"
+    ],
+    "name": "--mtp",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "Qwen3.8: the MTP head's GGUF (mtp-*.gguf); unset, one next to the model is found (its folder, the parent, an MTP/ folder)"
+   },
+   {
+    "flags": [
+     "--no-mtp"
+    ],
+    "name": "--no-mtp",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "Qwen3.8: decode without the MTP head"
+   },
+   {
+    "flags": [
+     "--text-encoder"
+    ],
+    "name": "--text-encoder",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "Qwen-Image: the text encoder, a Qwen3-VL-8B-Instruct GGUF or an official Qwen-Image-2.1 folder (unset: one next to the denoiser)"
+   },
+   {
+    "flags": [
+     "--vae"
+    ],
+    "name": "--vae",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "Qwen-Image: qwen_image_2.1_vae_bf16.safetensors or an official Qwen-Image-2.1 folder (unset: one next to the denoiser)"
+   },
+   {
+    "flags": [
+     "--variant"
+    ],
+    "name": "--variant",
+    "type": "select",
+    "default": "",
+    "choices": [
+     "auto",
+     "base",
+     "turbo"
+    ],
+    "help": "Qwen-Image: the denoiser's schedule (auto: from the file name)"
+   }
+  ],
+  "help": "usage: coli import [-h] [--model MODEL] [--ram RAM] [--auto-tier]\n                   [--no-tune-profile] [--ctx CTX] [--gpu GPU] [--vram VRAM]\n                   [--policy {quality,balanced,experimental-fast}]\n                   [--repin REPIN] [--xdna] [--cap CAP] [--ngen NGEN]\n                   [--topp TOPP] [--topk TOPK]\n                   [--effort {minimal,low,medium,high,xhigh}] [--think]\n                   [--no-think] [--temp TEMP]\n                   [--cluster-workers CLUSTER_WORKERS]\n                   [--cluster-coordinator CLUSTER_COORDINATOR] [--out OUT]\n                   [--mode {link,copy}] [--mtp MTP] [--no-mtp]\n                   [--text-encoder TEXT_ENCODER] [--vae VAE]\n                   [--variant {auto,base,turbo}]\n                   gguf\n\npositional arguments:\n  gguf                  the .gguf file (first part of a split model)\n\noptions:\n  -h, --help            show this help message and exit\n  --model MODEL\n  --ram RAM\n  --auto-tier           automatically apply the RAM/VRAM plan\n  --no-tune-profile     ignore a saved measured tuning profile\n  --ctx CTX\n  --gpu GPU             auto, none, or a device list such as 0,1\n  --vram VRAM           total VRAM budget in GB (0=auto)\n  --policy {quality,balanced,experimental-fast}\n                        resource policy (explicit --topk/--topp overrides warn\n                        and proceed)\n  --repin REPIN         adapt RAM/VRAM experts every N tokens\n  --xdna                experimental: run qualified GLM operations on the AMD\n                        XDNA2 NPU (reduced-precision BF16 path; output may\n                        differ; unsupported operations use the normal path)\n  --cap CAP             cache slots/layer (default: auto)\n  --ngen NGEN\n  --topp TOPP\n  --topk TOPK\n  --effort {minimal,low,medium,high,xhigh}\n  --think\n  --no-think\n  --temp TEMP\n  --cluster-workers CLUSTER_WORKERS\n                        comma-separated expert workers, host:port,...\n  --cluster-coordinator CLUSTER_COORDINATOR\n                        control-plane URL used to discover expert workers\n  --out OUT             model directory to write (default: next to the GGUF,\n                        NAME.colibri)\n  --mode {link,copy}    link: read the GGUF in place (default); copy: write\n                        the colibri container too\n  --mtp MTP             Qwen3.8: the MTP head's GGUF (mtp-*.gguf); unset, one\n                        next to the model is found (its folder, the parent, an\n                        MTP/ folder)\n  --no-mtp              Qwen3.8: decode without the MTP head\n  --text-encoder TEXT_ENCODER\n                        Qwen-Image: the text encoder, a Qwen3-VL-8B-Instruct\n                        GGUF or an official Qwen-Image-2.1 folder (unset: one\n                        next to the denoiser)\n  --vae VAE             Qwen-Image: qwen_image_2.1_vae_bf16.safetensors or an\n                        official Qwen-Image-2.1 folder (unset: one next to the\n                        denoiser)\n  --variant {auto,base,turbo}\n                        Qwen-Image: the denoiser's schedule (auto: from the\n                        file name)\n"
+ },
+ "convert": {
+  "args": [
+   {
+    "flags": [
+     "--model"
+    ],
+    "name": "--model",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--ram"
+    ],
+    "name": "--ram",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--auto-tier"
+    ],
+    "name": "--auto-tier",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "automatically apply the RAM/VRAM plan"
+   },
+   {
+    "flags": [
+     "--no-tune-profile"
+    ],
+    "name": "--no-tune-profile",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "ignore a saved measured tuning profile"
+   },
+   {
+    "flags": [
+     "--ctx"
+    ],
+    "name": "--ctx",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--gpu"
+    ],
+    "name": "--gpu",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "auto, none, or a device list such as 0,1"
+   },
+   {
+    "flags": [
+     "--vram"
+    ],
+    "name": "--vram",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "total VRAM budget in GB (0=auto)"
+   },
+   {
+    "flags": [
+     "--policy"
+    ],
+    "name": "--policy",
+    "type": "select",
+    "default": "",
+    "choices": [
+     "quality",
+     "balanced",
+     "experimental-fast"
+    ],
+    "help": "resource policy (explicit --topk/--topp overrides warn and proceed)"
+   },
+   {
+    "flags": [
+     "--repin"
+    ],
+    "name": "--repin",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "adapt RAM/VRAM experts every N tokens"
+   },
+   {
+    "flags": [
+     "--xdna"
+    ],
+    "name": "--xdna",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "experimental: run qualified GLM operations on the AMD XDNA2 NPU (reduced-precision BF16 path; output may differ; unsupported operations use the normal path)"
+   },
+   {
+    "flags": [
+     "--cap"
+    ],
+    "name": "--cap",
+    "type": "text",
+    "default": "auto",
+    "choices": [],
+    "help": "cache slots/layer (default: auto)"
+   },
+   {
+    "flags": [
+     "--ngen"
+    ],
+    "name": "--ngen",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--topp"
+    ],
+    "name": "--topp",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--topk"
+    ],
+    "name": "--topk",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--effort"
+    ],
+    "name": "--effort",
+    "type": "select",
+    "default": "",
+    "choices": [
+     "minimal",
+     "low",
+     "medium",
+     "high",
+     "xhigh"
+    ],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--think"
+    ],
+    "name": "--think",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--no-think"
+    ],
+    "name": "--no-think",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--temp"
+    ],
+    "name": "--temp",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": ""
+   },
+   {
+    "flags": [
+     "--cluster-workers"
+    ],
+    "name": "--cluster-workers",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "comma-separated expert workers, host:port,..."
+   },
+   {
+    "flags": [
+     "--cluster-coordinator"
+    ],
+    "name": "--cluster-coordinator",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "control-plane URL used to discover expert workers"
+   },
+   {
+    "flags": [
+     "--repo"
+    ],
+    "name": "--repo",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "HF repo to download and convert (default zai- org/GLM-5.2-FP8). --model is the OUTPUT directory, not a checkpoint to convert."
+   },
+   {
+    "flags": [
+     "--ebits"
+    ],
+    "name": "--ebits",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "routed expert bits (default 4)"
+   },
+   {
+    "flags": [
+     "--io-bits"
+    ],
+    "name": "--io-bits",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "embedding/head bits (default 8)"
+   },
+   {
+    "flags": [
+     "--xbits"
+    ],
+    "name": "--xbits",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "streaming expert bits (default = ebits)"
+   },
+   {
+    "flags": [
+     "--group-size"
+    ],
+    "name": "--group-size",
+    "type": "text",
+    "default": "",
+    "choices": [],
+    "help": "int4 scale group size: 64 (default, group-scaled quality) or 0 (legacy per-row)"
+   },
+   {
+    "flags": [
+     "--no-mtp"
+    ],
+    "name": "--no-mtp",
+    "type": "flag",
+    "default": "",
+    "choices": [],
+    "help": "skip the MTP head (no speculative drafts)"
+   }
+  ],
+  "help": "usage: coli convert [-h] [--model MODEL] [--ram RAM] [--auto-tier]\n                    [--no-tune-profile] [--ctx CTX] [--gpu GPU] [--vram VRAM]\n                    [--policy {quality,balanced,experimental-fast}]\n                    [--repin REPIN] [--xdna] [--cap CAP] [--ngen NGEN]\n                    [--topp TOPP] [--topk TOPK]\n                    [--effort {minimal,low,medium,high,xhigh}] [--think]\n                    [--no-think] [--temp TEMP]\n                    [--cluster-workers CLUSTER_WORKERS]\n                    [--cluster-coordinator CLUSTER_COORDINATOR] [--repo REPO]\n                    [--ebits EBITS] [--io-bits IO_BITS] [--xbits XBITS]\n                    [--group-size GROUP_SIZE] [--no-mtp]\n\noptions:\n  -h, --help            show this help message and exit\n  --model MODEL\n  --ram RAM\n  --auto-tier           automatically apply the RAM/VRAM plan\n  --no-tune-profile     ignore a saved measured tuning profile\n  --ctx CTX\n  --gpu GPU             auto, none, or a device list such as 0,1\n  --vram VRAM           total VRAM budget in GB (0=auto)\n  --policy {quality,balanced,experimental-fast}\n                        resource policy (explicit --topk/--topp overrides warn\n                        and proceed)\n  --repin REPIN         adapt RAM/VRAM experts every N tokens\n  --xdna                experimental: run qualified GLM operations on the AMD\n                        XDNA2 NPU (reduced-precision BF16 path; output may\n                        differ; unsupported operations use the normal path)\n  --cap CAP             cache slots/layer (default: auto)\n  --ngen NGEN\n  --topp TOPP\n  --topk TOPK\n  --effort {minimal,low,medium,high,xhigh}\n  --think\n  --no-think\n  --temp TEMP\n  --cluster-workers CLUSTER_WORKERS\n                        comma-separated expert workers, host:port,...\n  --cluster-coordinator CLUSTER_COORDINATOR\n                        control-plane URL used to discover expert workers\n  --repo REPO           HF repo to download and convert (default zai-\n                        org/GLM-5.2-FP8). --model is the OUTPUT directory, not\n                        a checkpoint to convert.\n  --ebits EBITS         routed expert bits (default 4)\n  --io-bits IO_BITS     embedding/head bits (default 8)\n  --xbits XBITS         streaming expert bits (default = ebits)\n  --group-size GROUP_SIZE\n                        int4 scale group size: 64 (default, group-scaled\n                        quality) or 0 (legacy per-row)\n  --no-mtp              skip the MTP head (no speculative drafts)\n"
+ }
+}

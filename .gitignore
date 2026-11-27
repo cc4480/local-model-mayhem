@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+
+# Node
+node_modules/
+npm-debug.log*
+
+# Runtime
+*.log
+nul
+con
+prn
+aux
+com[1-9]
+lpt[1-9]
+
+# Editor / OS
+.DS_Store
+Thumbs.db

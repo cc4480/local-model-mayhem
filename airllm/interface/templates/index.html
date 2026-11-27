@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AirLLM Control Panel</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="logo">A</span><div><h1>AirLLM Control Panel</h1><p id="repo-path">local interface</p></div></div>
+    <div id="env-badges" class="badges"></div>
+  </header>
+
+  <div class="layout">
+    <nav class="sidebar">
+      <button class="tab active" data-tab="infer">Inference</button>
+      <button class="tab" data-tab="checkpoint">Checkpoint tools</button>
+      <button class="tab" data-tab="scripts">Scripts &amp; commands</button>
+      <button class="tab" data-tab="colibri">Colibri (coli)</button>
+      <button class="tab" data-tab="servers">Servers</button>
+      <button class="tab" data-tab="loop9b">Loop9B turbo</button>
+      <button class="tab" data-tab="local-models">Local Models</button>
+      <button class="tab" data-tab="reference">Reference</button>
+      <div class="sidebar-foot">
+        <p>All jobs run locally in the project venv.</p>
+        <p>Only bound to <code>127.0.0.1</code>.</p>
+      </div>
+    </nav>
+
+    <main>
+      <!-- INFERENCE -->
+      <section class="panel active" id="panel-infer">
+        <div class="panel-head"><h2>Inference</h2><p>Two engines: AirLLM HF streaming (now with CPU 4bit/8bit shards) and llama.cpp for GGUF quantized models.</p></div>
+        <div class="engine-pick"><label>Engine</label><select id="engine-select"><option value="airllm">AirLLM — HF checkpoint / 4bit / 8bit shards</option><option value="gguf">llama.cpp — GGUF quantized model</option></select></div>
+        <form id="form-infer" class="grid">
+          <div class="field span2"><label>Model repo ID or local path <span class="hint">required</span></label><input name="model" value="hf-internal-testing/tiny-random-LlamaForCausalLM" required></div>
+          <div class="field"><label>Device <span class="hint">blank = auto (cuda → mps → cpu)</span></label><input name="device" placeholder="cpu / cuda:0 / mps" list="devices"><datalist id="devices"><option value="cpu"></option><option value="cuda:0"></option><option value="mps"></option></datalist></div>
+          <div class="field"><label>Runtime dtype</label><select name="dtype"><option value="auto">auto (config dtype)</option><option value="float32">float32</option><option value="float16">float16</option><option value="bfloat16">bfloat16</option></select></div>
+          <div class="field"><label>Max sequence length</label><input name="max_seq_len" type="number" value="512" min="1"></div>
+          <div class="field"><label>Layer shards saving path <span class="hint">blank = beside model</span></label><input name="layer_shards_saving_path" placeholder="C:\path\to\shards"></div>
+          <div class="field"><label>Compression <span class="hint">needs bitsandbytes + CUDA</span></label><select name="compression"><option value="">none</option><option value="4bit">4bit (NF4)</option><option value="8bit">8bit blockwise</option></select></div>
+          <div class="field"><label>HF token <span class="hint">gated models only</span></label><input name="hf_token" type="password" autocomplete="off"></div>
+          <div class="field check"><label><input name="prefetching" type="checkbox" checked> Prefetch next layer while computing</label></div>
+          <div class="field check"><label><input name="profiling_mode" type="checkbox"> Profiling mode</label></div>
+          <div class="field check"><label><input name="delete_original" type="checkbox"> Delete original checkpoint after split</label></div>
+          <div class="field check"><label><input name="install_hooks" type="checkbox" checked> Install streaming hooks</label></div>
+          <div class="field check"><label><input name="load_resident" type="checkbox" checked> Load resident layers</label></div>
+          <div class="field check"><label><input name="clean_memory_per_layer" type="checkbox" checked> Clean memory per layer</label></div>
+          <div class="field check"><label><input name="trust_remote_code" type="checkbox"> Trust remote code (tokenizer)</label></div>
+          <div class="field span2"><label>Prompt</label><textarea name="prompt" rows="3">What is the capital of United States?</textarea></div>
+          <div class="field check"><label><input name="use_chat_template" type="checkbox"> Use tokenizer chat template</label></div>
+          <div class="field check"><label><input name="skip_special_tokens" type="checkbox" checked> Skip special tokens when decoding</label></div>
+          <div class="subhead span2">Generation</div>
+          <div class="field"><label>Max new tokens</label><input name="max_new_tokens" type="number" value="32" min="1"></div>
+          <div class="field"><label>Number of beams</label><input name="num_beams" type="number" value="1" min="1"></div>
+          <div class="field check"><label><input name="do_sample" type="checkbox"> Sampling (enables temperature/top_p/top_k)</label></div>
+          <div class="field check"><label><input name="use_cache" type="checkbox" checked> Use KV cache</label></div>
+          <div class="field"><label>Temperature</label><input name="temperature" type="number" step="0.1" value="1.0"></div>
+          <div class="field"><label>Top-p</label><input name="top_p" type="number" step="0.05" value="1.0"></div>
+          <div class="field"><label>Top-k</label><input name="top_k" type="number" value="50"></div>
+          <div class="field"><label>Repetition penalty</label><input name="repetition_penalty" type="number" step="0.05" value="1.0"></div>
+          <div class="field span2 actions"><button type="submit" class="primary">Run inference</button><span class="note">Large models stream one layer at a time; CPU inference is slow but works.</span></div>
+        </form>
+
+        <form id="form-gguf" class="grid hidden">
+          <div class="field span2"><label>GGUF model <span class="hint">auto-discovered on this machine</span></label><select name="gguf_model" id="gguf-model-select"></select></div>
+          <div class="field span2"><label>Or custom GGUF path <span class="hint">overrides the selection above</span></label><input name="custom_gguf" id="custom-gguf" placeholder="C:\path\to\model.gguf"></div>
+          <div class="field"><label>llama-cli executable</label><input name="llama_cli" id="llama-cli-path" placeholder="auto-detect newest build"></div>
+          <div class="field"><label>Threads <span class="hint">-t</span></label><input name="threads" type="number" value="4" min="1"></div>
+          <div class="field"><label>Batch threads <span class="hint">-tb</span></label><input name="threads_batch" type="number" value="4" min="1"></div>
+          <div class="field"><label>Context size <span class="hint">-c</span></label><input name="ctx_size" type="number" value="4096" min="0"></div>
+          <div class="field"><label>Max new tokens <span class="hint">-n</span></label><input name="max_new_tokens" type="number" value="64" min="1"></div>
+          <div class="field"><label>GPU layers <span class="hint">-ngl, 0 on CPU</span></label><input name="n_gpu_layers" type="number" value="0" min="0"></div>
+          <div class="field"><label>Temperature <span class="hint">--temp</span></label><input name="temperature" type="number" step="0.05" value="0.8"></div>
+          <div class="field"><label>Top-k <span class="hint">--top-k</span></label><input name="top_k" type="number" value="40" min="0"></div>
+          <div class="field"><label>Top-p <span class="hint">--top-p</span></label><input name="top_p" type="number" step="0.05" value="0.95"></div>
+          <div class="field"><label>Repeat penalty <span class="hint">--repeat-penalty</span></label><input name="repeat_penalty" type="number" step="0.05" value="1.0"></div>
+          <div class="field"><label>Repeat last n <span class="hint">--repeat-last-n</span></label><input name="repeat_last_n" type="number" value="64" min="0"></div>
+          <div class="field"><label>Seed <span class="hint">--seed, blank = random</span></label><input name="seed" type="number" placeholder=""></div>
+          <div class="field"><label>Flash attention <span class="hint">-fa</span></label><select name="flash_attn"><option value="">auto</option><option value="on">on</option><option value="off">off</option></select></div>
+          <div class="field"><label>KV cache K type <span class="hint">-ctk</span></label><select name="cache_type_k"><option value="">model default</option><option value="f16">f16</option><option value="q8_0">q8_0</option><option value="q4_0">q4_0</option></select></div>
+          <div class="field"><label>KV cache V type <span class="hint">-ctv</span></label><select name="cache_type_v"><option value="">model default</option><option value="f16">f16</option><option value="q8_0">q8_0</option><option value="q4_0">q4_0</option></select></div>
+          <div class="field span2"><label>System prompt <span class="hint">-sys</span></label><textarea name="system_prompt" rows="2"></textarea></div>
+          <div class="field span2"><label>Prompt</label><textarea name="prompt" rows="3">Hello, who are you?</textarea></div>
+          <div class="field span2"><label>Extra arguments <span class="hint">any other llama-cli flags</span></label><input name="extra_args" placeholder="--no-perf -np 1"></div>
+          <div class="field span2 actions"><button type="submit" class="primary">Run GGUF inference</button><span class="note" id="llama-build-note"></span></div>
+        </form>
+      </section>
+
+      <!-- CHECKPOINT -->
+      <section class="panel" id="panel-checkpoint">
+        <div class="panel-head"><h2>Checkpoint tools</h2><p>Download a checkpoint, check disk space, or split it into per-layer safetensors shards.</p></div>
+        <form id="form-checkpoint" class="grid">
+          <div class="field span2"><label>Action</label><select name="action"><option value="download">Download from Hugging Face</option><option value="check_space">Check free disk space</option><option value="split">Split into layer shards</option></select></div>
+          <div class="field span2"><label>Repo ID <span class="hint">download only</span></label><input name="repo_id" placeholder="org/model-name"></div>
+          <div class="field span2"><label>Local checkpoint path <span class="hint">check_space / split</span></label><input name="checkpoint_path" placeholder="C:\path\to\model-snapshot"></div>
+          <div class="field"><label>Shards saving path</label><input name="layer_shards_saving_path" placeholder="blank = inside checkpoint"></div>
+          <div class="field"><label>Shards directory name</label><input name="splitted_model_dir_name" value="splitted_model"></div>
+          <div class="field"><label>Compression</label><select name="compression"><option value="">none</option><option value="4bit">4bit</option><option value="8bit">8bit</option></select></div>
+          <div class="field"><label>HF token</label><input name="hf_token" type="password" autocomplete="off"></div>
+          <div class="field span2"><label>Allow patterns <span class="hint">download only, comma separated</span></label><input name="allow_patterns" placeholder="*.safetensors, *.json, tokenizer*"></div>
+          <div class="field check"><label><input name="delete_original" type="checkbox"> Delete original checkpoint after split</label></div>
+          <div class="field span2"><label>Custom layer_names JSON <span class="hint">advanced; blank = standard layout</span></label><textarea name="layer_names_json" rows="3" placeholder='{"layer_prefix": "...", "embed": "...", "norm": "...", "lm_head": "..."}'></textarea></div>
+          <div class="field span2 actions"><button type="submit" class="primary">Run checkpoint action</button><span class="note">Downloads can be very large — check free space first.</span></div>
+        </form>
+      </section>
+
+      <!-- SCRIPTS -->
+      <section class="panel" id="panel-scripts">
+        <div class="panel-head"><h2>Scripts &amp; commands</h2><p>Run the repo's training/eval scripts with their real flags. Use “Show all options” to see every flag a script accepts.</p></div>
+        <form id="form-script" class="grid">
+          <div class="field span2"><label>Script</label><select name="script" id="script-select"></select></div>
+          <div id="script-fields" class="script-fields span2"></div>
+          <div class="field span2"><label>Extra arguments <span class="hint">any additional CLI flags, shell-style quoting supported</span></label><input name="extra_args" placeholder="--fp16 --gradient_checkpointing false"></div>
+          <div class="field span2 actions"><button type="submit" class="primary">Run script</button><button type="button" id="btn-help" class="ghost">Show all options (--help)</button></div>
+        </form>
+      </section>
+
+      <!-- COLIBRI -->
+      <section class="panel" id="panel-colibri">
+        <div class="panel-head"><h2>Colibri engine</h2><p>Every <code>coli</code> subcommand and flag, generated from the repo's own <code>--help</code> output.</p></div>
+        <div class="actions" style="margin-bottom:10px"><span class="note" id="colibri-note"></span></div>
+        <div class="quickrow">
+          <span class="note">Quick checks:</span>
+          <button type="button" data-coli="status">status</button>
+          <button type="button" data-coli="info">info</button>
+          <button type="button" data-coli="doctor">doctor</button>
+          <button type="button" data-coli="plan">plan</button>
+        </div>
+        <form id="form-colibri" class="grid">
+          <div class="field span2"><label>Subcommand</label><select name="subcommand" id="colibri-sub"></select></div>
+          <div id="colibri-fields" class="script-fields span2"></div>
+          <div class="field span2"><label>Positional arguments <span class="hint">shell-style quoting supported</span></label><input name="positional" placeholder="e.g. myprompt or a GGUF path"></div>
+          <div class="field span2"><label>Extra flags <span class="hint">anything not in the generated fields</span></label><input name="extra_args" placeholder="--dry-run"></div>
+          <div class="field span2 actions"><button type="submit" class="primary">Run coli</button><button type="button" id="btn-colibri-help" class="ghost">Show options (--help)</button><span class="note">Interactive commands (chat/tui/serve/web/ui) need a model and a terminal; stdin is closed, so use Stop if one blocks.</span></div>
+        </form>
+      </section>
+
+      <!-- SERVERS -->
+      <section class="panel" id="panel-servers">
+        <div class="panel-head"><h2>Serve manager</h2><p>Start a persistent <code>coli serve</code> or <code>llama-server</code>, watch its logs, and chat through its OpenAI-compatible API.</p></div>
+        <div class="servers-layout">
+          <form id="form-service" class="grid">
+            <div class="field span2"><label>Server</label><select name="kind" id="service-kind"><option value="colibri">colibri serve</option><option value="llama">llama-server (GGUF)</option><option value="sensenova">SenseNova Loop-9B (WSL patched build)</option></select></div>
+            <div class="field span2" id="service-model-colibri"><label>Model repo/path <span class="hint">blank = configured model</span></label><input name="colibri_model" placeholder="C:\models\qwen36 or HF repo"></div>
+            <div class="field span2 hidden" id="service-model-llama"><label>GGUF model</label><select name="gguf_model" id="service-gguf-select"></select></div>
+            <div class="field span2 hidden" id="service-model-sensenova"><label>SenseNova-Loop-9B GGUF path <span class="hint">Windows or WSL path; weights not present locally</span></label><input name="sensenova_model" placeholder="/home/one/models/SenseNova-Loop-9B-Q4_K_M.gguf"></div>
+            <div class="field"><label>Host</label><input name="host" value="127.0.0.1"></div>
+            <div class="field"><label>Port</label><input name="port" type="number" value="8000" min="1" max="65535"></div>
+            <div class="field"><label>Context <span class="hint">-c / --ctx</span></label><input name="ctx" type="number" value="4096" min="0"></div>
+            <div class="field"><label>Threads <span class="hint">llama only</span></label><input name="threads" type="number" value="4" min="1"></div>
+            <div class="field"><label>Model ID <span class="hint">blank = auto from /v1/models</span></label><input name="model_id" placeholder=""></div>
+            <div class="field"><label>GPU layers <span class="hint">llama only</span></label><input name="n_gpu_layers" type="number" value="0" min="0"></div>
+            <div class="field span2"><label>Extra arguments</label><input name="extra_args" placeholder="--api-key mykey"></div>
+            <div class="field span2 actions"><button type="submit" class="primary">Start server</button><span class="note">Servers stay up until you stop them or close this panel.</span></div>
+          </form>
+          <div>
+            <h3 style="font-size:13px;color:var(--accent2);margin:0 0 10px">Running services</h3>
+            <div id="service-list" class="service-list"><p class="note">No servers started.</p></div>
+            <div id="chat-box" class="chat-box hidden">
+              <h3 style="font-size:13px;color:var(--accent2);margin:14px 0 10px">Chat via API</h3>
+              <pre id="chat-transcript" class="chat-transcript">No messages yet.</pre>
+              <form id="form-service-chat" class="grid">
+                <div class="field span2"><label>System prompt</label><textarea name="system" rows="2"></textarea></div>
+                <div class="field span2"><label>Message</label><textarea name="prompt" rows="3">Hello, who are you?</textarea></div>
+                <div class="field"><label>Max tokens</label><input name="max_tokens" type="number" value="128" min="1"></div>
+                <div class="field"><label>Temperature</label><input name="temperature" type="number" step="0.05" value="0"></div>
+                <div class="field span2 actions"><button type="submit" class="primary">Send</button><button type="button" id="btn-models" class="ghost">List models</button><button type="button" id="btn-clear-chat" class="ghost">Clear chat</button><span class="note" id="chat-target"></span></div>
+              </form>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- LOOP9B TURBO -->
+      <section class="panel" id="panel-loop9b">
+        <div class="panel-head"><h2>Loop9B turbo</h2><p>CPU speedups for SenseNova Loop-9B on llama.cpp: patches, build/bench scripts and verification tools from the private <code>cc4480/loop9b-turbo</code> repo.</p></div>
+        <div class="actions" style="margin-bottom:16px"><span class="note" id="loop9b-note"></span></div>
+        <div class="servers-layout">
+          <form id="form-loop9b" class="grid">
+            <div class="field span2"><label>Command</label><select name="command" id="loop9b-command"></select></div>
+            <div id="loop9b-fields" class="script-fields span2"></div>
+            <div class="field span2"><label>Extra arguments <span class="hint">appended to the command</span></label><input name="extra_args" placeholder="--spec-type draft-mtp --spec-draft-n-max 2"></div>
+            <div class="field span2 actions"><button type="submit" class="primary">Run command</button><span class="note" id="loop9b-cmd-note"></span></div>
+          </form>
+          <div>
+            <h3 style="font-size:13px;color:var(--accent2);margin:0 0 10px">Repository docs</h3>
+            <div class="field"><select id="loop9b-doc-select"></select></div>
+            <pre id="loop9b-doc" class="doc-view">Select a document.</pre>
+          </div>
+        </div>
+      </section>
+
+      <!-- LOCAL MODELS (proxied React/Node app) -->
+      <section class="panel panel-frame" id="panel-local-models" aria-label="Local Models app">
+        <div class="panel-head frame-head">
+          <div>
+            <h2>Local Models</h2>
+            <p>Model studio from the local Node app, proxied through this panel at <code>/local-models/</code>.</p>
+          </div>
+          <div class="frame-actions">
+            <span id="local-models-status" class="frame-status" role="status" aria-live="polite">Standby</span>
+            <button type="button" id="btn-local-models-reload" class="ghost">Reload app</button>
+            <a class="ghost frame-link" href="/local-models/" target="_blank" rel="noopener noreferrer">Open in new tab</a>
+          </div>
+        </div>
+        <div class="frame-shell">
+          <iframe id="local-models-frame" src="about:blank" title="Local Models React app" loading="lazy" referrerpolicy="no-referrer" allow="clipboard-read; clipboard-write"></iframe>
+        </div>
+      </section>
+
+      <!-- REFERENCE -->
+      <section class="panel" id="panel-reference">
+        <div class="panel-head"><h2>Environment &amp; reference</h2><p>What this machine can actually run, and how AirLLM routes models.</p></div>
+        <div class="actions" style="margin-bottom:16px"><button id="btn-llama-update" class="ghost">Update llama.cpp to latest release</button><span class="note">Fetches the newest Windows CPU prebuilt from GitHub.</span></div>
+        <div id="reference-body" class="reference"></div>
+      </section>
+    </main>
+  </div>
+
+  <section class="console">
+    <div class="console-head">
+      <div><strong>Job console</strong> <span id="job-status" class="status idle">idle</span> <span id="job-title"></span></div>
+      <div class="console-actions"><select id="job-select"></select><button id="btn-expand" class="ghost" title="Expand or collapse the console">Expand</button><button id="btn-copy" class="ghost" title="Copy the current log and result">Copy</button><button id="btn-stop" class="ghost">Stop</button><button id="btn-clear" class="ghost">Clear</button></div>
+    </div>
+    <div class="console-body"><pre id="job-log">No job selected.</pre></div>
+    <div id="result-wrap" class="result-wrap hidden"><div class="result-label">Result</div><pre id="job-result"></pre></div>
+  </section>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
