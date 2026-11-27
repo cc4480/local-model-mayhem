@@ -2312,7 +2312,7 @@ function McpPage({
                   <div className={styles.kvRow}>
                     <dt>Tools</dt>
                     <dd className={styles.mono}>
-                      {bridge.tools !== null ? `${bridge.tools} tools reported` : bridge.up ? 'not reported by the health call' : '—'}
+                      {bridge.tools !== null ? `${bridge.tools} tools reported` : bridge.up ? 'served via MCP3 proxy' : '—'}
                     </dd>
                   </div>
                   <div className={styles.kvRow}>
@@ -2336,10 +2336,15 @@ function McpPage({
                     onChange={(e) => setBridgeCmd(e.target.value)}
                     spellCheck={false}
                   />
-                  <p className={styles.pageNote}>
-                    No bridge script or executable was found under C:\Users\One. Set the full path here to
-                    enable Start/Restart; otherwise the card reports the probe result honestly.
-                  </p>
+                  {bridgeCmd ? (
+                    <p className={styles.pageNote}>
+                      Configured: <code>{bridgeCmd}</code>. Use Start/Restart to launch it.
+                    </p>
+                  ) : (
+                    <p className={styles.pageNote}>
+                      No bridge command configured. Set the full path here to enable Start/Restart.
+                    </p>
+                  )}
                   <button className={styles.btn} onClick={() => onSaveSettings({ mcpBridgeCmd: bridgeCmd })}>
                     Save command
                   </button>
@@ -2447,10 +2452,15 @@ function McpPage({
                     onChange={(e) => setProxyCmd(e.target.value)}
                     spellCheck={false}
                   />
-                  <p className={styles.pageNote}>
-                    No mcpn-proxy script or executable was found under C:\Users\One. Set the full path here
-                    to enable Start/Restart; Start returns a clear error until a command is configured.
-                  </p>
+                  {proxyCmd ? (
+                    <p className={styles.pageNote}>
+                      Configured: <code>{proxyCmd}</code>. Use Start/Restart to launch it.
+                    </p>
+                  ) : (
+                    <p className={styles.pageNote}>
+                      No mcpn-proxy command configured. Set the full path here to enable Start/Restart.
+                    </p>
+                  )}
                   <button className={styles.btn} onClick={() => onSaveSettings({ mcpProxyCmd: proxyCmd })}>
                     Save command
                   </button>

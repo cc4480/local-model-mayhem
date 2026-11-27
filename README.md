@@ -20,6 +20,12 @@ Consolidated codebase for a local, CPU-first LLM control panel and its React/Nod
   - `server.mjs`, `App.tsx`, `App.module.css`, `global.css`
   - `settings.json` — engine/model/bridge configuration (machine-specific paths)
 
+- `pc-mcp-bridge/`
+  - `pc-agent/` — AlterEgo PC bridge source (loopback `127.0.0.1:8765`)
+  - `bridge/` — bridge demo/tool helpers
+  - `start-loopback.bat` — starts the bridge on loopback
+- `local-models-app/mcpn-proxy.mjs` — local MCP3 proxy on `127.0.0.1:8090`, forwards tools/list + tools/call to the bridge
+
 ## Ports
 
 | Port | What |
@@ -27,6 +33,8 @@ Consolidated codebase for a local, CPU-first LLM control panel and its React/Nod
 | 8770 | Flask AirLLM Control Panel |
 | 3210 | React/Node Local Models app |
 | 8080 | React app's llama.cpp engine |
+| 8090 | mcpn-proxy (MCP3 JSON-RPC) |
+| 8765 | AlterEgo PC bridge (loopback) |
 | 8880 | Example Flask Serve manager service |
 
 ## Quick start
@@ -46,6 +54,27 @@ node server.mjs                   # http://127.0.0.1:3210
 ```
 
 Or on Windows: `scripts\start-all.bat`.
+
+## MCP / PC tools
+
+The React app's `pc_*` tools route through:
+
+`chat → local-models-app → mcpn-proxy (8090) → AlterEgo bridge (8765)`
+
+Start both:
+
+```bat
+start "" pc-mcp-bridge\start-loopback.bat
+start "" cmd /k "cd /d local-models-app && node mcpn-proxy.mjs"
+```
+
+The bridge reads/writes its bearer token at
+`%APPDATA%\pc-mcp-bridge\session_token` (never committed). `mcpn-proxy.mjs`
+reads that file at runtime and forwards JSON-RPC `tools/list` / `tools/call`.
+
+If the bridge or proxy is already running, the MCP tab shows `UP` and the
+five enabled PC tools. `Start` / `Restart` / `Stop` controls use the commands
+saved in `local-models-app/settings.json` (`mcpBridgeCmd`, `mcpProxyCmd`).
 
 ## External dependencies
 
