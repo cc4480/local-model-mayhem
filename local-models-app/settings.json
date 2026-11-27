@@ -23,5 +23,5 @@
     "file_info"
   ],
   "mcpProxyCmd": "node \"C:\\Users\\One\\local-models-app\\mcpn-proxy.mjs\"",
-  "mcpBridgeCmd": "C:\\Users\\One\\pc-mcp-bridge\\start-loopback.bat"
+  "mcpBridgeCmd": "C:\\Users\\One\\pc-mcp-bridge\\pc-agent\\venv\\Scripts\\python.exe \"C:\\Users\\One\\pc-mcp-bridge\\start_bridge.py\""
 }

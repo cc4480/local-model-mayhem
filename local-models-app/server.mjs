@@ -506,9 +506,16 @@ async function startMcpTarget(res, target) {
   const killed = await killPortListener(cfg.port)
   mcpChildren.delete(target)
   const args = splitArgs(cfg.command).slice(1)
+  // Windows cannot spawn .bat/.cmd directly (EINVAL); run them through cmd.exe.
+  let spawnExe = exe
+  let spawnArgs = args
+  if (process.platform === 'win32' && /\.(bat|cmd)$/i.test(exe)) {
+    spawnExe = process.env.ComSpec || 'C:\\Windows\\System32\\cmd.exe'
+    spawnArgs = ['/d', '/s', '/c', `"${exe}"`, ...args]
+  }
   let child
   try {
-    child = spawn(exe, args, { detached: true, stdio: 'ignore', windowsHide: true, cwd: ROOT })
+    child = spawn(spawnExe, spawnArgs, { detached: true, stdio: 'ignore', windowsHide: true, cwd: ROOT })
   } catch (e) {
     return sendJson(res, 200, { ok: false, target, port: cfg.port, killed, error: `Could not launch ${exe}: ${e?.message ?? e}` })
   }
