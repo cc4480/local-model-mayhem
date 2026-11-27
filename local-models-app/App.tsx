@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import styles from './App.module.css'
 import MessageThread from './components/MessageThread'
+import JumpToLatest from './components/JumpToLatest'
+import PromptSuggestions from './components/PromptSuggestions'
 import {
   sanitizeOllamaModel,
   ollamaModelError,
@@ -712,6 +714,7 @@ export default function App() {
   const [busy, setBusy] = useState(false)
   const [tps, setTps] = useState<number | null>(null)
   const [dragOver, setDragOver] = useState(false)
+  const [atBottom, setAtBottom] = useState(true)
   const [searchOpen, setSearchOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const [highlight, setHighlight] = useState<{ convId: string; msgIndex: number } | null>(null)
@@ -838,8 +841,20 @@ export default function App() {
   /* ---------- scrolling / composer sizing ---------- */
   useEffect(() => {
     const el = scrollRef.current
-    if (el && pinRef.current && !highlight) el.scrollTop = el.scrollHeight
+    if (el && pinRef.current && !highlight) {
+      el.scrollTop = el.scrollHeight
+      setAtBottom(true)
+    }
   }, [messages, pending, highlight])
+
+  function jumpToLatest() {
+    const el = scrollRef.current
+    if (!el) return
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    el.scrollTo({ top: el.scrollHeight, behavior: reduce ? 'auto' : 'smooth' })
+    pinRef.current = true
+    setAtBottom(true)
+  }
 
   useEffect(() => {
     const el = inputRef.current
@@ -1514,14 +1529,15 @@ export default function App() {
                 const files = await filesFromDataTransfer(e.dataTransfer)
                 if (files.length) addFiles(files)
               }}
-              style={dragOver ? { outline: '2px dashed rgba(34,197,94,0.6)', outlineOffset: -8 } : undefined}
             >
               <div
                 ref={scrollRef}
                 className={styles.thread}
                 onScroll={(e) => {
                   const el = e.currentTarget
-                  pinRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120
+                  const bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 120
+                  pinRef.current = bottom
+                  setAtBottom(bottom)
                 }}
               >
                 <div className={styles.threadInner}>
@@ -1533,6 +1549,12 @@ export default function App() {
                         Attach a folder, even a huge one: the model gets read-only tools and pulls the
                         files it needs, a piece at a time, instead of drowning in the whole thing.
                       </p>
+                      <PromptSuggestions
+                        onPick={(prompt) => {
+                          setInput(prompt)
+                          requestAnimationFrame(() => inputRef.current?.focus())
+                        }}
+                      />
                     </div>
                   )}
                   <MessageThread
@@ -1547,6 +1569,17 @@ export default function App() {
                   />
                 </div>
               </div>
+
+              <JumpToLatest show={!atBottom && messages.length > 0} onClick={jumpToLatest} />
+
+              {dragOver && (
+                <div className={styles.dropOverlay} aria-hidden="true">
+                  <div className={styles.dropOverlayInner}>
+                    <span>Drop files to attach</span>
+                    <small>They stay on this PC</small>
+                  </div>
+                </div>
+              )}
 
               <div className={styles.composerWrap}>
                 {pending.length > 0 && (
@@ -1651,6 +1684,14 @@ export default function App() {
                       Send
                     </button>
                   )}
+                </div>
+                <div className={styles.composerHint}>
+                  <span>Enter to send · Shift+Enter for a new line</span>
+                  <span>
+                    {input.trim()
+                      ? `${input.length} chars · ~${Math.ceil(input.length / 4)} tokens`
+                      : 'Local only'}
+                  </span>
                 </div>
                 <div className={styles.footNote}>
                   Engine: llama.cpp on this PC · Attached files stay on this machine — the model reads them

@@ -2,6 +2,7 @@ import { useRef } from 'react'
 import type { KeyboardEvent, MouseEvent, ReactNode } from 'react'
 import s from './ChatEnhancements.module.css'
 import ThinkingIndicator from './ThinkingIndicator'
+import MessageActions from './MessageActions'
 
 // Structural props only — no import from App (keeps this module standalone).
 type ThreadKind = 'text' | 'image' | 'video' | 'file'
@@ -153,6 +154,7 @@ export default function MessageThread({
               <div className={s.labelRow}>
                 <span className={`${s.label} ${roleClass}`}>{m.error ? 'Error' : isUser ? 'You' : modelName}</span>
                 <span className={s.time}>{m.time}</span>
+                <MessageActions text={m.content} label={isUser ? 'message' : 'response'} />
                 <Chevron />
               </div>
               {m.reasoning && (
