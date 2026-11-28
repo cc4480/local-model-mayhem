@@ -62,8 +62,9 @@ type AppSettings = {
   engineArgs: string
   enginePort: number
   engineCtx: number
-  engineRuntime?: 'windows' | 'wsl' | 'ollama'
+  engineRuntime?: 'windows' | 'wsl' | 'ollama' | 'external'
   engineWslBin?: string
+  engineBaseUrl?: string
   engineThreads?: number
   engineGpuLayers?: number
   mcpProxyCmd?: string
@@ -176,6 +177,7 @@ const FALLBACK_SETTINGS: AppSettings = {
   engineCtx: 32768, // 10k-token input slices + uncapped output room (Carlos, 2026-11-21)
   engineRuntime: 'windows',
   engineWslBin: '/home/one/src/loop9b-work/master/build/bin/llama-server',
+  engineBaseUrl: 'http://127.0.0.1:8081',
   engineThreads: 4,
   engineGpuLayers: 0,
   mcpProxyCmd: '',

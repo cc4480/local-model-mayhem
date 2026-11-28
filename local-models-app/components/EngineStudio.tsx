@@ -19,8 +19,9 @@ export type EngineModel = {
 type EngineSettings = {
   engineModel: string
   engineExe: string
-  engineRuntime?: 'windows' | 'wsl' | 'ollama'
+  engineRuntime?: 'windows' | 'wsl' | 'ollama' | 'external'
   engineWslBin?: string
+  engineBaseUrl?: string
   engineCtx: number
   engineThreads?: number
   engineGpuLayers?: number
@@ -39,12 +40,13 @@ type Props = {
   onRefresh: () => void
 }
 
-type Runtime = 'windows' | 'wsl' | 'ollama'
+type Runtime = 'windows' | 'wsl' | 'ollama' | 'external'
 
 const RUNTIMES: { id: Runtime; label: string; sub: string }[] = [
   { id: 'windows', label: 'llama.cpp', sub: 'Dense + MoE · Windows' },
   { id: 'wsl', label: 'Loop-9B', sub: 'Patched llama.cpp · WSL' },
   { id: 'ollama', label: 'Ollama', sub: 'OpenAI API · 11434' },
+  { id: 'external', label: 'Colibri', sub: 'OpenAI API · manual serve' },
 ]
 
 function archOf(m?: EngineModel | null): string {
@@ -89,6 +91,7 @@ export default function EngineStudio({
   const [kv, setKv] = useState<'f16' | 'f8_e4m3' | 'q8_0' | 'q4_0'>(settings.kvCacheType || 'f16')
   const [args, setArgs] = useState(settings.engineArgs || '')
   const [wslBin, setWslBin] = useState(settings.engineWslBin || '/home/one/src/loop9b-work/master/build/bin/llama-server')
+  const [baseUrl, setBaseUrl] = useState(settings.engineBaseUrl || 'http://127.0.0.1:8081')
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState<string | null>(null)
   const [dirty, setDirty] = useState(false)
@@ -100,13 +103,13 @@ export default function EngineStudio({
     }),
     [models],
   )
-  const choices = runtime === 'ollama' ? ollama : localGgufs
+  const choices = runtime === 'ollama' ? ollama : runtime === 'external' ? [] : localGgufs
   const selected = choices.find((m) => sameModel(m, model)) ?? null
   const selectedArch = archOf(selected)
-  const displayArch = runtime === 'ollama' ? 'Ollama' : archLabel(selected)
+  const displayArch = runtime === 'ollama' ? 'Ollama' : runtime === 'external' ? 'External' : archLabel(selected)
 
   useEffect(() => {
-    if (!choices.length) return
+    if (runtime === 'external' || !choices.length) return
     const found = choices.find((m) => sameModel(m, model))
     if (found) {
       const actual = runtime === 'ollama' ? found.name : found.path
@@ -125,13 +128,14 @@ export default function EngineStudio({
     setKv(settings.kvCacheType || 'f16')
     setArgs(settings.engineArgs || '')
     setWslBin(settings.engineWslBin || '/home/one/src/loop9b-work/master/build/bin/llama-server')
+    setBaseUrl(settings.engineBaseUrl || 'http://127.0.0.1:8081')
   }, [settings])
 
   function changeRuntime(next: Runtime) {
     setRuntime(next)
     setDirty(true)
     setNote(null)
-    const nextChoices = next === 'ollama' ? ollama : localGgufs
+    const nextChoices = next === 'ollama' ? ollama : next === 'external' ? [] : localGgufs
     if (!nextChoices.some((m) => sameModel(m, model))) {
       const first = nextChoices[0]
       if (first) setModel(next === 'ollama' ? first.name : first.path)
@@ -168,6 +172,8 @@ export default function EngineStudio({
     setBusy(true)
     setNote(runtime === 'ollama'
       ? 'Checking Ollama …'
+      : runtime === 'external'
+        ? 'Checking the external OpenAI endpoint …'
       : runtime === 'wsl'
         ? 'Loading through WSL. Loop-9B can take 4–6 minutes to page into RAM …'
         : 'Saving settings and restarting llama.cpp …')
@@ -176,6 +182,7 @@ export default function EngineStudio({
         engineModel: model,
         engineRuntime: runtime,
         engineWslBin: wslBin,
+        engineBaseUrl: baseUrl,
         engineCtx: ctx,
         engineThreads: threads,
         engineGpuLayers: gpuLayers,
@@ -188,7 +195,9 @@ export default function EngineStudio({
       setDirty(false)
       setNote(runtime === 'ollama'
         ? 'Ollama is answering. Chat now uses the selected Ollama model.'
-        : `Loaded ${shortName(model)} — ${archLabel(selected)}.`)
+        : runtime === 'external'
+          ? `Colibri/OpenAI endpoint is answering at ${baseUrl}. Chat uses model ${model}.`
+          : `Loaded ${shortName(model)} — ${archLabel(selected)}.`)
       onEngineRestarted()
       onRefresh()
     } catch (e: any) {
@@ -206,7 +215,8 @@ export default function EngineStudio({
           <h2 className={s.title}>One place to load the right engine</h2>
           <p className={s.sub}>
             Pick a model, let the GGUF header choose the architecture, then apply. Loop-9B uses the
-            patched WSL binary; dense and MoE models use llama.cpp; Ollama stays on its own API.
+            patched WSL binary; dense and MoE models use llama.cpp; Ollama and Colibri use their own
+            OpenAI-compatible APIs.
           </p>
         </div>
         <span className={`${s.status} ${engineUp ? s.up : s.down}`}>
@@ -232,19 +242,30 @@ export default function EngineStudio({
       <div className={s.grid}>
         <div className={s.field}>
           <label className={s.label} htmlFor="engine-model-select">Model</label>
-          <select
-            id="engine-model-select"
-            className={s.select}
-            value={model}
-            onChange={(e) => changeModel(e.target.value)}
-          >
-            {choices.length === 0 && <option value="">No models found on this runtime</option>}
-            {choices.map((m) => (
-              <option key={m.path || m.name} value={runtime === 'ollama' ? m.name : m.path}>
-                {runtime === 'ollama' ? `${m.name} · Ollama` : `${m.name} · ${archLabel(m)} · ${m.metadata?.quant ?? '?'}`}
-              </option>
-            ))}
-          </select>
+          {runtime === 'external' ? (
+            <input
+              id="engine-model-select"
+              className={s.input}
+              value={model}
+              onChange={(e) => { setModel(e.target.value); setDirty(true); setNote(null) }}
+              placeholder="model id served by coli (e.g. glm52)"
+              spellCheck={false}
+            />
+          ) : (
+            <select
+              id="engine-model-select"
+              className={s.select}
+              value={model}
+              onChange={(e) => changeModel(e.target.value)}
+            >
+              {choices.length === 0 && <option value="">No models found on this runtime</option>}
+              {choices.map((m) => (
+                <option key={m.path || m.name} value={runtime === 'ollama' ? m.name : m.path}>
+                  {runtime === 'ollama' ? `${m.name} · Ollama` : `${m.name} · ${archLabel(m)} · ${m.metadata?.quant ?? '?'}`}
+                </option>
+              ))}
+            </select>
+          )}
           <div className={s.facts}>
             <span className={`${s.badge} ${selectedArch === 'loop9b' ? s.badgeLoop : selectedArch === 'moe' ? s.badgeMoe : s.badgeDense}`}>
               {displayArch}
@@ -254,6 +275,13 @@ export default function EngineStudio({
             {selected?.metadata?.context_length ? <span className={s.badge}>ctx {Number(selected.metadata.context_length).toLocaleString()}</span> : null}
             {selected?.size && <span className={s.badge}>{selected.size}</span>}
           </div>
+          {runtime === 'external' && (
+            <div className={s.field} style={{ marginTop: 8 }}>
+              <label className={s.label} htmlFor="engine-base-url">OpenAI base URL</label>
+              <input id="engine-base-url" className={s.input} value={baseUrl}
+                onChange={(e) => { setBaseUrl(e.target.value); setDirty(true) }} spellCheck={false} />
+            </div>
+          )}
         </div>
 
         <div className={s.field}>
@@ -314,7 +342,9 @@ export default function EngineStudio({
       {note && <p className={s.note} role="status">{note}</p>}
       <p className={s.foot}>
         GGUF architecture is read from the file header. Dense/MoE models use the llama.cpp interface;
-        Loop-9B automatically selects the patched WSL build. Ollama models talk to 127.0.0.1:11434.
+        Loop-9B automatically selects the patched WSL build. Ollama talks to 127.0.0.1:11434.
+        Colibri is an external POSIX engine: start it yourself with
+        <code>coli serve --model &lt;dir&gt; --port 8081</code>, then point the base URL here.
       </p>
     </div>
   )

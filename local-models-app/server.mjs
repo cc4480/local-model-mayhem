@@ -66,6 +66,7 @@ const DEFAULT_SETTINGS = {
   enginePort: 8080,
   engineRuntime: 'windows',
   engineWslBin: '/home/one/src/loop9b-work/master/build/bin/llama-server',
+  engineBaseUrl: 'http://127.0.0.1:8081',
   engineThreads: 4,
   engineGpuLayers: 0,
   // Setup 2026-11-21 (Carlos): input slices are 10k tokens; output is uncapped
@@ -108,8 +109,9 @@ function sanitizeSettings(s, base = DEFAULT_SETTINGS) {
   if (typeof s.engineExe === 'string' && s.engineExe) out.engineExe = s.engineExe.slice(0, 500)
   if (typeof s.engineModel === 'string' && s.engineModel) out.engineModel = s.engineModel.slice(0, 1000)
   if (typeof s.engineArgs === 'string') out.engineArgs = s.engineArgs.slice(0, 1000)
-  if (['wsl', 'windows', 'ollama'].includes(s.engineRuntime)) out.engineRuntime = s.engineRuntime
+  if (['wsl', 'windows', 'ollama', 'external'].includes(s.engineRuntime)) out.engineRuntime = s.engineRuntime
   if (typeof s.engineWslBin === 'string' && s.engineWslBin) out.engineWslBin = s.engineWslBin.slice(0, 500)
+  if (typeof s.engineBaseUrl === 'string' && s.engineBaseUrl) out.engineBaseUrl = s.engineBaseUrl.slice(0, 500).replace(/\/+$/, '')
   if (Number.isFinite(s.engineThreads)) out.engineThreads = Math.min(64, Math.max(1, Math.round(s.engineThreads)))
   if (Number.isFinite(s.engineGpuLayers)) out.engineGpuLayers = Math.min(999, Math.max(0, Math.round(s.engineGpuLayers)))
   if (Number.isFinite(s.enginePort)) out.enginePort = Math.min(65535, Math.max(1, Math.round(s.enginePort)))
@@ -174,6 +176,7 @@ async function engineModelsOk(base) {
 
 function engineBaseFor(s) {
   if (s.engineRuntime === 'ollama') return 'http://127.0.0.1:11434'
+  if (s.engineRuntime === 'external' && s.engineBaseUrl) return s.engineBaseUrl
   return `http://127.0.0.1:${s.enginePort}`
 }
 
@@ -390,6 +393,12 @@ async function apiEngineRestart(res) {
       return sendJson(res, 200, ok
         ? { ok: true, runtime: 'ollama', base: 'http://127.0.0.1:11434', args: [], killed }
         : { ok: false, runtime: 'ollama', base: 'http://127.0.0.1:11434', error: 'Ollama is not answering on 127.0.0.1:11434. Start Ollama, then apply again.' })
+    }
+    if (s.engineRuntime === 'external') {
+      const ok = await engineModelsOk(base)
+      return sendJson(res, 200, ok
+        ? { ok: true, runtime: 'external', base, args: [], killed }
+        : { ok: false, runtime: 'external', base, error: `No OpenAI-compatible server at ${base}. Start Colibri with: coli serve --model <model-dir> --port ${(() => { try { return new URL(base).port || s.enginePort } catch { return s.enginePort } })()}.` })
     }
   const model = useWsl ? toWslPath(s.engineModel) : s.engineModel
   const args = ['-m', model, '--host', '127.0.0.1', '--port', String(s.enginePort), '-c', String(s.engineCtx)]

@@ -13,6 +13,7 @@
   "enginePort": 8080,
   "engineRuntime": "windows",
   "engineWslBin": "/home/one/src/loop9b-work/master/build/bin/llama-server",
+  "engineBaseUrl": "http://127.0.0.1:8099",
   "engineThreads": 4,
   "engineGpuLayers": 0,
   "engineCtx": 32768,
