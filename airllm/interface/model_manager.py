@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import struct
 import subprocess
 import time
 import urllib.request
@@ -15,6 +16,8 @@ MODEL_DIR = Path(os.environ.get("AIRLLM_MODELS_DIR", r"C:\Users\One\.local\model
 # Repo-local discovery directory (already populated by the earlier AirLLM work).
 DEFAULT_MODEL_DIRS = [
     MODEL_DIR,
+    Path.home() / "AppData" / "Local" / "hermes" / "models",
+    Path.home() / ".surfsense" / "models",
     Path(
         r"C:\Users\One\Desktop\LLAMA.CPPUPGRADE_ALL\models"
     ).resolve(),
@@ -70,6 +73,102 @@ def _walk_model_files(root: Path):
                 yield p
 
 
+_GGUF_SCALAR = {0: "<B", 1: "<b", 2: "<H", 3: "<h", 4: "<I", 5: "<i",
+                6: "<f", 10: "<Q", 11: "<q", 12: "<d"}
+_QUANT_RE = re.compile(
+    r"(?i)(IQ\d+_[A-Z0-9_]+|Q\d+_K_[SML]|Q\d+_K|Q\d+_\d+|Q\d+|BF16|F16|FP16|F32)"
+)
+
+
+def _gguf_string(f) -> str:
+    n = struct.unpack("<Q", f.read(8))[0]
+    if n > 1_000_000:
+        raise ValueError("implausible GGUF string length")
+    return f.read(n).decode("utf-8", "replace")
+
+
+def _gguf_value(f, typ: int):
+    if typ == 8:
+        return _gguf_string(f)
+    if typ in _GGUF_SCALAR:
+        size = struct.calcsize(_GGUF_SCALAR[typ])
+        raw = f.read(size)
+        if len(raw) != size:
+            raise ValueError("short GGUF value")
+        return struct.unpack(_GGUF_SCALAR[typ], raw)[0]
+    if typ == 7:
+        raw = f.read(1)
+        if not raw:
+            raise ValueError("short GGUF bool")
+        return bool(raw[0])
+    if typ == 9:
+        elem = struct.unpack("<I", f.read(4))[0]
+        n = struct.unpack("<Q", f.read(8))[0]
+        if n > 10_000_000:
+            raise ValueError("implausible GGUF array")
+        for _ in range(n):
+            _gguf_skip(f, elem)
+        return None
+    raise ValueError(f"unsupported GGUF value type {typ}")
+
+
+def _gguf_skip(f, typ: int) -> None:
+    if typ == 8:
+        _gguf_string(f)
+    elif typ in _GGUF_SCALAR:
+        f.read(struct.calcsize(_GGUF_SCALAR[typ]))
+    elif typ == 7:
+        f.read(1)
+    elif typ == 9:
+        elem = struct.unpack("<I", f.read(4))[0]
+        n = struct.unpack("<Q", f.read(8))[0]
+        for _ in range(n):
+            _gguf_skip(f, elem)
+    else:
+        raise ValueError(f"unsupported GGUF value type {typ}")
+
+
+def gguf_summary(path: Path) -> dict:
+    """Read GGUF header metadata without loading weights (fast, best-effort)."""
+    try:
+        with path.open("rb") as f:
+            if f.read(4) != b"GGUF":
+                return {}
+            _version, _tensors, n_kv = struct.unpack("<IQQ", f.read(20))
+            meta = {}
+            for _ in range(min(n_kv, 2000)):
+                key = _gguf_string(f)
+                typ = struct.unpack("<I", f.read(4))[0]
+                value = _gguf_value(f, typ)
+                if value is not None:
+                    meta[key] = value
+    except (OSError, ValueError, struct.error):
+        return {}
+
+    arch = str(meta.get("general.architecture") or "")
+    experts = meta.get(f"{arch}.expert_count", meta.get("llama.expert_count"))
+    try:
+        experts = int(experts) if experts is not None else 0
+    except (TypeError, ValueError):
+        experts = 0
+    name = path.name.lower()
+    if "loop" in arch.lower() or "sensenova" in arch.lower() or "loop" in name:
+        kind = "loop9b"
+    elif experts > 1:
+        kind = "moe"
+    else:
+        kind = "dense"
+    m = _QUANT_RE.search(path.name)
+    return {
+        "arch_raw": arch or None,
+        "architecture": kind,
+        "experts": experts,
+        "quant": m.group(1).upper() if m else None,
+        "context_length": meta.get(f"{arch}.context_length"),
+        "block_count": meta.get(f"{arch}.block_count"),
+    }
+
+
 def scan_local_models():
     """Return file models found on this PC, with size/date metadata."""
     out: list[dict] = []
@@ -98,6 +197,7 @@ def scan_local_models():
                     "size_bytes": st.st_size,
                     "modified": iso_ts(st.st_mtime),
                     "free_bytes": None,
+                    "metadata": gguf_summary(p) if p.suffix.lower() == ".gguf" else {},
                 }
             )
     out.sort(key=lambda m: m["name"].lower())

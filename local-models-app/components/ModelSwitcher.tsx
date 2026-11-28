@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import s from './ModelSwitcher.module.css'
 
-export type ModelChoice = { name: string; path: string; size?: string }
+export type ModelChoice = { name: string; path: string; size?: string; architecture?: string }
 
 type Props = {
   open: boolean

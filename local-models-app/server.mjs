@@ -64,6 +64,10 @@ const DEFAULT_SETTINGS = {
   engineModel: 'C:\\Users\\One\\Desktop\\LLAMA.CPPUPGRADE_ALL\\models\\qwen2.5-0.5b-instruct-q4_k_m.gguf',
   engineArgs: '',
   enginePort: 8080,
+  engineRuntime: 'windows',
+  engineWslBin: '/home/one/src/loop9b-work/master/build/bin/llama-server',
+  engineThreads: 4,
+  engineGpuLayers: 0,
   // Setup 2026-11-21 (Carlos): input slices are 10k tokens; output is uncapped
   // ("whatever it is") — 32,768 ctx = a full 10k slice + brief/history + ~20k of answer room.
   engineCtx: 32768,
@@ -104,6 +108,10 @@ function sanitizeSettings(s, base = DEFAULT_SETTINGS) {
   if (typeof s.engineExe === 'string' && s.engineExe) out.engineExe = s.engineExe.slice(0, 500)
   if (typeof s.engineModel === 'string' && s.engineModel) out.engineModel = s.engineModel.slice(0, 1000)
   if (typeof s.engineArgs === 'string') out.engineArgs = s.engineArgs.slice(0, 1000)
+  if (['wsl', 'windows', 'ollama'].includes(s.engineRuntime)) out.engineRuntime = s.engineRuntime
+  if (typeof s.engineWslBin === 'string' && s.engineWslBin) out.engineWslBin = s.engineWslBin.slice(0, 500)
+  if (Number.isFinite(s.engineThreads)) out.engineThreads = Math.min(64, Math.max(1, Math.round(s.engineThreads)))
+  if (Number.isFinite(s.engineGpuLayers)) out.engineGpuLayers = Math.min(999, Math.max(0, Math.round(s.engineGpuLayers)))
   if (Number.isFinite(s.enginePort)) out.enginePort = Math.min(65535, Math.max(1, Math.round(s.enginePort)))
   // Floor 16,384: a 10k-token input slice must always fit with room to answer.
   if (Number.isFinite(s.engineCtx)) out.engineCtx = Math.min(4194304, Math.max(16384, Math.round(s.engineCtx)))
@@ -164,22 +172,32 @@ async function engineModelsOk(base) {
 
 /* ---------------- API: existing proxies ---------------- */
 
+function engineBaseFor(s) {
+  if (s.engineRuntime === 'ollama') return 'http://127.0.0.1:11434'
+  return `http://127.0.0.1:${s.enginePort}`
+}
+
 async function apiModels(res) {
+  const s = await loadSettings()
+  const base = engineBaseFor(s)
   try {
-    const r = await fetch(LLAMA_BASE + '/v1/models', { signal: AbortSignal.timeout(4000) })
+    const r = await fetch(base + '/v1/models', { signal: AbortSignal.timeout(4000) })
     if (!r.ok) throw new Error('models ' + r.status)
     const d = await r.json()
-    const models = (d.data ?? []).map((m) => ({ id: m.id, engine: 'llama.cpp', up: true }))
-    sendJson(res, 200, { up: true, base: LLAMA_BASE, models })
+    const models = (d.data ?? []).map((m) => ({ id: m.id, engine: s.engineRuntime || 'llama.cpp', up: true }))
+    sendJson(res, 200, { up: true, base, runtime: s.engineRuntime, models })
   } catch {
-    sendJson(res, 200, { up: false, base: LLAMA_BASE, models: [] })
+    sendJson(res, 200, { up: false, base, runtime: s.engineRuntime, models: [] })
   }
 }
 
 async function apiChat(req, res) {
   const body = await readBody(req)
+  const s = await loadSettings()
+  const base = engineBaseFor(s)
+  let headersSent = false
   try {
-    const r = await fetch(LLAMA_BASE + '/v1/chat/completions', {
+    const r = await fetch(base + '/v1/chat/completions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body,
@@ -189,6 +207,7 @@ async function apiChat(req, res) {
       'Cache-Control': 'no-cache',
       Connection: 'keep-alive',
     })
+    headersSent = true
     if (r.body) {
       const reader = r.body.getReader()
       for (;;) {
@@ -198,8 +217,10 @@ async function apiChat(req, res) {
       }
     }
     res.end()
-  } catch {
-    sendJson(res, 502, { error: 'llama.cpp engine unreachable at ' + LLAMA_BASE })
+  } catch (e) {
+    const message = `Engine unreachable at ${base} (${s.engineRuntime || 'llama.cpp'}): ${String(e?.message ?? e)}`
+    if (!headersSent) sendJson(res, 502, { error: message })
+    else { try { res.end() } catch { /* socket already gone */ } }
   }
 }
 
@@ -222,13 +243,15 @@ async function apiSettingsPost(req, res) {
 }
 
 async function apiEngineProps(res) {
+  const s = await loadSettings()
+  const base = engineBaseFor(s)
   try {
-    const r = await fetch(LLAMA_BASE + '/props', { signal: AbortSignal.timeout(4000) })
+    const r = await fetch(base + '/props', { signal: AbortSignal.timeout(4000) })
     if (!r.ok) throw new Error('props ' + r.status)
     const props = await r.json()
-    sendJson(res, 200, { up: true, base: LLAMA_BASE, props })
+    sendJson(res, 200, { up: true, base, props })
   } catch {
-    sendJson(res, 200, { up: false, base: LLAMA_BASE, props: null })
+    sendJson(res, 200, { up: false, base, props: null })
   }
 }
 
@@ -279,8 +302,10 @@ async function apiBridgeHealth(res) {
 async function apiEngineModels(res) {
   // Router-mode model list. In single-model mode llama-server does not serve
   // /models — surface that honestly instead of inventing a list.
+  const s = await loadSettings()
+  const base = engineBaseFor(s)
   try {
-    const r = await fetch(LLAMA_BASE + '/models', { signal: AbortSignal.timeout(4000) })
+    const r = await fetch(base + '/models', { signal: AbortSignal.timeout(4000) })
     if (!r.ok) return sendJson(res, 200, { router: false, status: r.status, models: [] })
     const d = await r.json()
     const models = (d.data ?? []).map((m) => ({ id: m.id, status: m.status?.value ?? m.status ?? 'unknown' }))
@@ -293,7 +318,8 @@ async function apiEngineModels(res) {
 async function apiEngineModelAction(req, res, action) {
   try {
     const body = await readBody(req)
-    const r = await fetch(LLAMA_BASE + '/models/' + action, {
+    const s = await loadSettings()
+    const r = await fetch(engineBaseFor(s) + '/models/' + action, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: body.length ? body : '{}',
@@ -313,6 +339,20 @@ async function apiEngineModelAction(req, res, action) {
 }
 
 /* ---------------- engine restart (explicit, user-triggered only) ---------------- */
+
+function toWslPath(value) {
+  const p = String(value || '').split(String.fromCharCode(92)).join('/')
+  if (p.length > 2 && p[1] === ':' && /[A-Za-z]/.test(p[0])) {
+    return '/mnt/' + p[0].toLowerCase() + '/' + p.slice(3)
+  }
+  return p
+}
+
+async function killWslEngine(port) {
+  if (process.platform !== 'win32') return
+  const cmd = `fuser -k ${Number(port)}/tcp 2>/dev/null || pkill -f 'build/bin/llama-server' || true`
+  await execP('wsl.exe', ['-e', 'bash', '-lc', cmd])
+}
 
 async function killPortListener(port) {
   const killed = []
@@ -340,13 +380,24 @@ async function killPortListener(port) {
 
 async function apiEngineRestart(res) {
   const s = await loadSettings()
-  const base = `http://127.0.0.1:${s.enginePort}`
-  const args = ['-m', s.engineModel, '--host', '127.0.0.1', '--port', String(s.enginePort), '-c', String(s.engineCtx)]
+  const base = engineBaseFor(s)
+  const useWsl = s.engineRuntime === 'wsl'
+  try {
+    await killWslEngine(s.enginePort)
+    const killed = await killPortListener(s.enginePort)
+    if (s.engineRuntime === 'ollama') {
+      const ok = await engineModelsOk('http://127.0.0.1:11434')
+      return sendJson(res, 200, ok
+        ? { ok: true, runtime: 'ollama', base: 'http://127.0.0.1:11434', args: [], killed }
+        : { ok: false, runtime: 'ollama', base: 'http://127.0.0.1:11434', error: 'Ollama is not answering on 127.0.0.1:11434. Start Ollama, then apply again.' })
+    }
+  const model = useWsl ? toWslPath(s.engineModel) : s.engineModel
+  const args = ['-m', model, '--host', '127.0.0.1', '--port', String(s.enginePort), '-c', String(s.engineCtx)]
+  if (Number.isFinite(s.engineThreads)) args.push('-t', String(s.engineThreads))
+  if (Number.isFinite(s.engineGpuLayers)) args.push('-ngl', String(s.engineGpuLayers))
   if (s.kvCacheType !== 'f16') args.push('-ctk', s.kvCacheType, '-ctv', s.kvCacheType)
   if (s.engineArgs.trim()) args.push(...splitArgs(s.engineArgs))
 
-  try {
-    const killed = await killPortListener(s.enginePort)
     // Wait until the old engine stops answering (max ~15 s).
     for (let i = 0; i < 15 && (await engineModelsOk(base)); i++) {
       await new Promise((r) => setTimeout(r, 1000))
@@ -360,7 +411,9 @@ async function apiEngineRestart(res) {
       })
     }
 
-    const child = spawn(s.engineExe, args, { detached: true, stdio: 'ignore', windowsHide: true })
+    const launchExe = useWsl ? 'wsl.exe' : s.engineExe
+    const launchArgs = useWsl ? ['-e', s.engineWslBin, ...args] : args
+    const child = spawn(launchExe, launchArgs, { detached: true, stdio: 'ignore', windowsHide: true })
     const spawnError = await new Promise((resolve) => {
       child.once('error', (e) => resolve(e))
       setTimeout(() => resolve(null), 1500)
@@ -369,7 +422,7 @@ async function apiEngineRestart(res) {
       return sendJson(res, 200, {
         ok: false,
         kvCacheType: s.kvCacheType,
-        error: `Could not launch the engine (${s.engineExe}): ${spawnError.message}`,
+        error: `Could not launch the engine (${launchExe}): ${spawnError.message}`,
         killed,
       })
     }
@@ -377,15 +430,16 @@ async function apiEngineRestart(res) {
     const pid = child.pid
 
     // Poll until the new engine answers (model load can take a while).
-    for (let i = 0; i < 60; i++) {
+    for (let i = 0; i < 180; i++) {
       await new Promise((r) => setTimeout(r, 2000))
       if (await engineModelsOk(base)) {
-        return sendJson(res, 200, { ok: true, kvCacheType: s.kvCacheType, pid, args, killed })
+        return sendJson(res, 200, { ok: true, kvCacheType: s.kvCacheType, runtime: s.engineRuntime, pid, args, killed })
       }
     }
     return sendJson(res, 200, {
       ok: false,
       kvCacheType: s.kvCacheType,
+      runtime: s.engineRuntime,
       pid,
       args,
       killed,

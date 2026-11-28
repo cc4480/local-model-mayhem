@@ -57,7 +57,7 @@ export function validateHfFilename(filename: string): boolean {
 
 export function hfFormError(repo: string, filename: string): string | null {
   if (!validateRepoId(repo)) return 'Repo ID must look like owner/name (letters, digits, . _ -).'
-  if (!validateHfFilename(filename)) return 'Filename must end in .gguf or .safetensors.'
+  if (filename.trim() && !validateHfFilename(filename)) return 'Filename must end in .gguf or .safetensors (or leave it blank to pull the whole repo).'
   return null
 }
 

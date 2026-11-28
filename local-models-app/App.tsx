@@ -6,6 +6,7 @@ import JumpToLatest from './components/JumpToLatest'
 import PromptSuggestions from './components/PromptSuggestions'
 import ModelSwitcher from './components/ModelSwitcher'
 import type { ModelChoice } from './components/ModelSwitcher'
+import EngineStudio from './components/EngineStudio'
 import {
   sanitizeOllamaModel,
   ollamaModelError,
@@ -61,6 +62,10 @@ type AppSettings = {
   engineArgs: string
   enginePort: number
   engineCtx: number
+  engineRuntime?: 'windows' | 'wsl' | 'ollama'
+  engineWslBin?: string
+  engineThreads?: number
+  engineGpuLayers?: number
   mcpProxyCmd?: string
   mcpBridgeCmd?: string
 }
@@ -164,11 +169,15 @@ const FALLBACK_SETTINGS: AppSettings = {
   systemBrief: FALLBACK_BRIEF,
   toolToggles: { list_files: true, read_file: true, search: true },
   maxToolRounds: 6,
-  engineExe: 'C:\\llama-loop9b\\llama-server.exe',
-  engineModel: 'F:\\models-loop9b\\SenseNova-Loop-9B-8GB-128K.gguf',
+  engineExe: 'C:\\Users\\One\\Desktop\\LLAMA.CPPUPGRADE_ALL\\implementation\\vendor\\llama-b12810\\llama-server.exe',
+  engineModel: 'C:\\Users\\One\\Desktop\\LLAMA.CPPUPGRADE_ALL\\models\\qwen2.5-0.5b-instruct-q4_k_m.gguf',
   engineArgs: '',
   enginePort: 8080,
   engineCtx: 32768, // 10k-token input slices + uncapped output room (Carlos, 2026-11-21)
+  engineRuntime: 'windows',
+  engineWslBin: '/home/one/src/loop9b-work/master/build/bin/llama-server',
+  engineThreads: 4,
+  engineGpuLayers: 0,
   mcpProxyCmd: '',
   mcpBridgeCmd: '',
 }
@@ -786,7 +795,13 @@ export default function App() {
       const local = Array.isArray(d.local) ? d.local : []
       const choices: ModelChoice[] = local
         .filter((m: any) => String(m.path || '').toLowerCase().endsWith('.gguf'))
-        .map((m: any) => ({ name: String(m.name || m.path), path: String(m.path), size: m.size ? String(m.size) : undefined }))
+        .filter((m: any) => !/(mmproj|vocab|tokenizer)/i.test(String(m.name || '')))
+        .map((m: any) => ({
+          name: String(m.name || m.path),
+          path: String(m.path),
+          size: m.size ? String(m.size) : undefined,
+          architecture: String(m.metadata?.architecture || ''),
+        }))
       const current = settings.engineModel
       if (current && !choices.some((m) => m.path === current)) {
         choices.unshift({ name: current.split(/[\\/]/).pop() || current, path: current, size: 'configured' })
@@ -802,13 +817,14 @@ export default function App() {
     setSwitchBusy(true)
     setSwitchNote('Saving model setting…')
     try {
+      const runtime = model.architecture === 'loop9b' || /loop|sensenova/i.test(model.path) ? 'wsl' : 'windows'
       const save = await fetch('/api/settings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ engineModel: model.path }),
+        body: JSON.stringify({ engineModel: model.path, engineRuntime: runtime }),
       })
       if (!save.ok) throw new Error('could not save engineModel')
-      setSettings((prev) => ({ ...prev, engineModel: model.path }))
+      setSettings((prev) => ({ ...prev, engineModel: model.path, engineRuntime: runtime }))
       setSwitchNote('Restarting llama.cpp and loading weights into RAM…')
       const r = await fetch('/api/engine/restart', { method: 'POST' })
       const d = await r.json()
@@ -1073,7 +1089,7 @@ export default function App() {
         try {
           const j = JSON.parse(p)
           const delta: string = j.choices?.[0]?.delta?.content ?? ''
-          const rDelta: string = j.choices?.[0]?.delta?.reasoning_content ?? ''
+          const rDelta: string = j.choices?.[0]?.delta?.reasoning_content ?? j.choices?.[0]?.delta?.reasoning ?? ''
           if (j.timings?.predicted_per_second) setTps(j.timings.predicted_per_second)
           if (delta || rDelta) {
             content += delta
@@ -1549,7 +1565,7 @@ export default function App() {
             </button>
             <div className={styles.titleBlock}>
               <div className={styles.title}>
-                {view === 'chat' ? 'LOCAL MODELS' : view === 'tools' ? 'TOOLS' : view === 'models' ? 'MODELS' : view === 'mcp' ? 'MCP' : 'SETTINGS'}
+                {view === 'chat' ? 'LOCAL MODELS' : view === 'tools' ? 'TOOLS' : view === 'models' ? 'MODEL & ENGINE' : view === 'mcp' ? 'MCP' : 'SETTINGS'}
               </div>
               <button
                 type="button"
@@ -1777,10 +1793,15 @@ export default function App() {
 
           {view === 'tools' && <ToolsPage />}
           {view === 'models' && (
-            <ModelsPage onRefresh={() => {
+            <ModelsPage
+              settings={settings}
+              onSaveSettings={saveSettings}
+              engineUp={engineUp}
+              onRefresh={() => {
                 loadModels()
                 loadProps()
-              }} />
+              }}
+            />
           )}
           {view === 'mcp' && (
             <McpPage
@@ -1870,7 +1891,14 @@ export default function App() {
 
 /* ================= Models page ================= */
 
-function ModelsPage({ onRefresh }: { onRefresh: () => void }) {
+function ModelsPage({
+  onRefresh, settings, onSaveSettings, engineUp,
+}: {
+  onRefresh: () => void
+  settings: AppSettings
+  onSaveSettings: (patch: Partial<AppSettings>) => Promise<AppSettings>
+  engineUp: boolean | null
+}) {
   const [catalog, setCatalog] = useState<any>(null)
   const [jobs, setJobs] = useState<any[]>([])
   const [job, setJob] = useState<any>(null)
@@ -2049,6 +2077,15 @@ function ModelsPage({ onRefresh }: { onRefresh: () => void }) {
       <div className={styles.pageScroll}>
         <div className={styles.pageInner}>
           {note && <p className={styles.pageNote} role="status" style={{ marginTop: 0 }}>{note}</p>}
+          <EngineStudio
+            settings={settings}
+            models={catalog?.local ?? []}
+            ollama={catalog?.ollama ?? []}
+            engineUp={engineUp}
+            onSaveSettings={onSaveSettings}
+            onEngineRestarted={onRefresh}
+            onRefresh={onRefresh}
+          />
           <div className={styles.card}>
             <div className={styles.cardHead}>
               <span className={styles.cardTitle}>Model catalog</span>
@@ -2074,6 +2111,12 @@ function ModelsPage({ onRefresh }: { onRefresh: () => void }) {
                       {catalog.local.map((m: any) => (
                         <div key={m.path} className={`${styles.modelRow} ${styles.modelFile}`}>
                           <span className={styles.modelName} title={m.path}>{m.name}</span>
+                          {m.metadata?.architecture && (
+                            <span className={`${styles.chip} ${styles.chipQuiet}`}>{m.metadata.architecture}</span>
+                          )}
+                          {m.metadata?.quant && (
+                            <span className={`${styles.chip} ${styles.chipQuiet}`}>{m.metadata.quant}</span>
+                          )}
                           <span className={`${styles.chip} ${styles.chipQuiet}`}>{m.size}</span>
                           <span className={`${styles.chip} ${styles.chipQuiet}`}>{m.modified ? new Date(m.modified).toLocaleDateString() : ''}</span>
                           <button
@@ -2182,8 +2225,9 @@ function ModelsPage({ onRefresh }: { onRefresh: () => void }) {
                   <div className={styles.modelFieldSet}>
                     <label className={styles.fieldLabel} htmlFor="hf-repo">Repo ID</label>
                     <input id="hf-repo" className={styles.textInput} placeholder="Qwen/Qwen3.5-0.5B-Instruct-GGUF" value={dl.repo_id} onChange={(e) => setDl(d => ({ ...d, repo_id: e.target.value }))} aria-invalid={!!hfError && dl.repo_id.length > 0} />
-                    <label className={styles.fieldLabel} htmlFor="hf-file">Filename</label>
-                    <input id="hf-file" className={styles.textInput} placeholder="Qwen3.5-0.5B-Instruct-Q4_K_M.gguf" value={dl.filename} onChange={(e) => setDl(d => ({ ...d, filename: e.target.value }))} aria-invalid={!!hfError && dl.filename.length > 0} />
+                    <label className={styles.fieldLabel} htmlFor="hf-file">Filename (optional)</label>
+                    <input id="hf-file" className={styles.textInput} placeholder="Qwen3.5-0.5B-Instruct-Q4_K_M.gguf — blank pulls the whole repo" value={dl.filename} onChange={(e) => setDl(d => ({ ...d, filename: e.target.value }))} aria-invalid={!!hfError && dl.filename.length > 0} />
+                    <p className={styles.pageNote}>Leave blank to download every .gguf / .safetensors file in the repo.</p>
                     <label className={styles.fieldLabel} htmlFor="hf-dir">Local dir</label>
                     <input id="hf-dir" className={styles.textInput} placeholder="C:/Users/One/.local/models" value={dl.local_dir} onChange={(e) => setDl(d => ({ ...d, local_dir: e.target.value }))} />
                     {(hfError || !dl.local_dir) && (
