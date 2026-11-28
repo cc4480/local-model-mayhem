@@ -1,12 +1,13 @@
-"""Lifecycle manager for the Local Models Node app (127.0.0.1:3210 only).
+"""Lifecycle manager for the Local Models shell app (127.0.0.1:3210 only).
 
 Kept out of server.py so the route file stays manageable. All subprocesses are
-local, bound to loopback by the Node app itself, and never use shell=True.
+local, bound to loopback by the shell app itself, and never use shell=True.
 """
 from __future__ import annotations
 
 import os
 import subprocess
+import sys
 import threading
 import time
 import urllib.request
@@ -15,12 +16,14 @@ from pathlib import Path
 
 HOST = "127.0.0.1"
 PORT = 3210
-APP_DIR = Path(r"C:\Users\One\local-models-app")
+# Resolved relative to this file so the manager works from any checkout, not
+# just the machine the paths were first written on.
+APP_DIR = Path(__file__).resolve().parents[2] / "local-models-app"
 START_TIMEOUT = 15
 
 
 class LocalStudioManager:
-    """Start/stop `node server.mjs`, probe readiness, stream startup logs."""
+    """Start/stop `python shell_server.py`, probe readiness, stream startup logs."""
 
     def __init__(self, app_dir: Path = APP_DIR, port: int = PORT):
         self.app_dir = Path(app_dir)
@@ -68,7 +71,7 @@ class LocalStudioManager:
         }
 
     def _pump(self, stream) -> None:
-        """Relay Node stdout/stderr into status().logs in real time."""
+        """Relay shell stdout/stderr into status().logs in real time."""
         try:
             for raw in stream:
                 self._log(raw.rstrip())
@@ -83,24 +86,24 @@ class LocalStudioManager:
 
         with self._lock:
             if self._proc is None or self._proc.poll() is not None:
-                entry = self.app_dir / "server.mjs"
+                entry = self.app_dir / "shell_server.py"
                 if not entry.is_file():
-                    self._error = f"server.mjs not found in {self.app_dir}"
+                    self._error = f"shell_server.py not found in {self.app_dir}"
                     return self.status()
                 self._error = None
                 self._logs.clear()
-                self._log(f"$ node server.mjs  (cwd={self.app_dir})")
+                self._log(f"$ python shell_server.py  (cwd={self.app_dir})")
                 env = dict(os.environ)
                 env["PORT"] = str(self.port)
                 env.setdefault("PANEL_BASE", "http://127.0.0.1:8770")
                 try:
                     self._proc = subprocess.Popen(
-                        ["node", "server.mjs"], cwd=str(self.app_dir), env=env,
+                        [sys.executable, "-u", "shell_server.py"], cwd=str(self.app_dir), env=env,
                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                         text=True, bufsize=1, errors="replace",
                     )
                 except Exception as exc:  # noqa: BLE001
-                    self._error = f"could not start node: {exc}"
+                    self._error = f"could not start the shell server: {exc}"
                     return self.status()
                 stdout = self._proc.stdout
                 if stdout is not None:
@@ -116,7 +119,7 @@ class LocalStudioManager:
             proc = self._proc
             if proc is not None and proc.poll() not in (None, 0):
                 with self._lock:
-                    self._error = f"node exited with code {proc.returncode}"
+                    self._error = f"shell server exited with code {proc.returncode}"
                 break
             time.sleep(0.25)
         if not self.probe(timeout=0.5):

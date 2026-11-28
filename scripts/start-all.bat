@@ -1,9 +1,9 @@
 @echo off
 REM Local Model Mayhem - start all local services.
 start "AirLLM Control Panel" cmd /k "cd /d "%~dp0..\airllm" && python interface\server.py"
-start "Local Models App" cmd /k "cd /d "%~dp0..\local-models-app" && node server.mjs"
+start "Local Models App" cmd /k "cd /d "%~dp0..\local-models-app" && python shell_server.py"
 start "AlterEgo Bridge" cmd /k ""%~dp0..\pc-mcp-bridge\start-loopback.bat""
-start "MCP3 proxy" cmd /k "cd /d "%~dp0..\local-models-app" && node mcpn-proxy.mjs"
+start "MCP3 proxy" cmd /k "cd /d "%~dp0..\local-models-app" && python mcpn_proxy.py"
 echo.
 echo Started:
 echo   Flask panel:   http://127.0.0.1:8770

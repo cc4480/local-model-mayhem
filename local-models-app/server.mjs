@@ -20,6 +20,7 @@ import { execFile, spawn } from 'node:child_process'
 import { extname, join, normalize } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { mcpListTools, mcpCallTool, mcpHealthCheck, portHasListener } from './mcp3-client.mjs'
+import { discoverProviders, authForCloud } from './providers.mjs'
 
 const PORT = Number(process.env.PORT || 3210)
 const LLAMA_BASE = process.env.LLAMA_BASE || 'http://127.0.0.1:8080'
@@ -30,6 +31,7 @@ const PANEL_BASE = process.env.PANEL_BASE || 'http://127.0.0.1:8770'
 const ROOT = fileURLToPath(new URL('.', import.meta.url))
 const DIST = join(ROOT, 'dist')
 const SETTINGS_FILE = join(ROOT, 'settings.json')
+const SECRETS_FILE = join(ROOT, 'secrets.json')
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -65,6 +67,7 @@ const DEFAULT_SETTINGS = {
   engineArgs: '',
   enginePort: 8080,
   engineRuntime: 'windows',
+  engineProvider: 'llamacpp',
   engineWslBin: '/home/one/src/loop9b-work/master/build/bin/llama-server',
   engineBaseUrl: 'http://127.0.0.1:8081',
   engineThreads: 4,
@@ -109,7 +112,8 @@ function sanitizeSettings(s, base = DEFAULT_SETTINGS) {
   if (typeof s.engineExe === 'string' && s.engineExe) out.engineExe = s.engineExe.slice(0, 500)
   if (typeof s.engineModel === 'string' && s.engineModel) out.engineModel = s.engineModel.slice(0, 1000)
   if (typeof s.engineArgs === 'string') out.engineArgs = s.engineArgs.slice(0, 1000)
-  if (['wsl', 'windows', 'ollama', 'external'].includes(s.engineRuntime)) out.engineRuntime = s.engineRuntime
+  if (['wsl', 'windows', 'ollama', 'external', 'cloud'].includes(s.engineRuntime)) out.engineRuntime = s.engineRuntime
+  if (typeof s.engineProvider === 'string' && s.engineProvider) out.engineProvider = s.engineProvider.slice(0, 80)
   if (typeof s.engineWslBin === 'string' && s.engineWslBin) out.engineWslBin = s.engineWslBin.slice(0, 500)
   if (typeof s.engineBaseUrl === 'string' && s.engineBaseUrl) out.engineBaseUrl = s.engineBaseUrl.slice(0, 500).replace(/\/+$/, '')
   if (Number.isFinite(s.engineThreads)) out.engineThreads = Math.min(64, Math.max(1, Math.round(s.engineThreads)))
@@ -131,6 +135,24 @@ async function saveSettings(next, base) {
   settingsCache = sanitizeSettings(next, base)
   await writeFile(SETTINGS_FILE, JSON.stringify(settingsCache, null, 2), 'utf8')
   return settingsCache
+}
+
+let secretsCache = null
+async function loadSecrets() {
+  if (secretsCache) return secretsCache
+  try {
+    if (existsSync(SECRETS_FILE)) secretsCache = JSON.parse(await readFile(SECRETS_FILE, 'utf8'))
+  } catch { secretsCache = {} }
+  if (!secretsCache || typeof secretsCache !== 'object') secretsCache = {}
+  return secretsCache
+}
+async function setSecret(id, key) {
+  const s = await loadSecrets()
+  const next = { ...s }
+  if (key) next[id] = key
+  else delete next[id]
+  secretsCache = next
+  await writeFile(SECRETS_FILE, JSON.stringify(next, null, 2), 'utf8')
 }
 
 /* ---------------- helpers ---------------- */
@@ -163,9 +185,17 @@ function splitArgs(str) {
   return out
 }
 
-async function engineModelsOk(base) {
+function modelsUrl(base) {
+  const b = String(base || '').replace(/\/+$/, '')
+  return b.endsWith('/v1') ? b + '/models' : b + '/v1/models'
+}
+function chatUrl(base) {
+  const b = String(base || '').replace(/\/+$/, '')
+  return b.endsWith('/v1') ? b + '/chat/completions' : b + '/v1/chat/completions'
+}
+async function engineModelsOk(base, headers = {}) {
   try {
-    const r = await fetch(base + '/v1/models', { signal: AbortSignal.timeout(3000) })
+    const r = await fetch(modelsUrl(base), { headers, signal: AbortSignal.timeout(3000) })
     return r.ok
   } catch {
     return false
@@ -176,15 +206,44 @@ async function engineModelsOk(base) {
 
 function engineBaseFor(s) {
   if (s.engineRuntime === 'ollama') return 'http://127.0.0.1:11434'
-  if (s.engineRuntime === 'external' && s.engineBaseUrl) return s.engineBaseUrl
+  if ((s.engineRuntime === 'external' || s.engineRuntime === 'cloud') && s.engineBaseUrl) return s.engineBaseUrl
   return `http://127.0.0.1:${s.enginePort}`
+}
+
+async function apiProviders(res) {
+  try {
+    const s = await loadSettings()
+    sendJson(res, 200, await discoverProviders(s, await loadSecrets()))
+  } catch (e) {
+    sendJson(res, 500, { error: String(e?.message ?? e), providers: [] })
+  }
+}
+
+async function apiProviderKey(req, res, id, remove = false) {
+  try {
+    if (remove) {
+      await setSecret(id, '')
+      return sendJson(res, 200, { ok: true, keyConfigured: false })
+    }
+    const raw = await readBody(req)
+    const body = raw.length ? JSON.parse(Buffer.isBuffer(raw) ? raw.toString('utf8') : String(raw)) : {}
+    const key = typeof body.key === 'string' ? body.key.trim() : ''
+    if (!key) return sendJson(res, 400, { error: 'API key is empty.' })
+    if (key.length > 500) return sendJson(res, 400, { error: 'API key is too long.' })
+    await setSecret(id, key)
+    sendJson(res, 200, { ok: true, keyConfigured: true })
+  } catch {
+    sendJson(res, 400, { error: 'Could not save the API key.' })
+  }
 }
 
 async function apiModels(res) {
   const s = await loadSettings()
   const base = engineBaseFor(s)
+  const secrets = await loadSecrets()
+  const headers = s.engineRuntime === 'cloud' ? authForCloud(s.engineProvider, secrets[s.engineProvider] || '') : {}
   try {
-    const r = await fetch(base + '/v1/models', { signal: AbortSignal.timeout(4000) })
+    const r = await fetch(modelsUrl(base), { headers, signal: AbortSignal.timeout(4000) })
     if (!r.ok) throw new Error('models ' + r.status)
     const d = await r.json()
     const models = (d.data ?? []).map((m) => ({ id: m.id, engine: s.engineRuntime || 'llama.cpp', up: true }))
@@ -194,15 +253,74 @@ async function apiModels(res) {
   }
 }
 
+async function proxyAnthropicChat(res, body, settings, base, auth) {
+  let parsed
+  try { parsed = JSON.parse(Buffer.isBuffer(body) ? body.toString('utf8') : String(body)) } catch {
+    return sendJson(res, 400, { error: 'invalid JSON body' })
+  }
+  const msgs = Array.isArray(parsed.messages) ? parsed.messages : []
+  const system = msgs.filter((m) => m.role === 'system').map((m) => m.content).join('\n')
+  const messages = msgs.filter((m) => m.role === 'user' || m.role === 'assistant')
+    .map((m) => ({ role: m.role, content: typeof m.content === 'string' ? m.content : JSON.stringify(m.content) }))
+  try {
+    const r = await fetch(String(base).replace(/\/+$/, '') + '/messages', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'anthropic-version': '2023-06-01', ...auth },
+      body: JSON.stringify({
+        model: settings.engineModel,
+        max_tokens: Number(parsed.max_tokens) || 1024,
+        temperature: Number(parsed.temperature) || 0.7,
+        system: system || undefined,
+        messages,
+        stream: true,
+      }),
+    })
+    if (!r.ok) {
+      const text = await r.text()
+      return sendJson(res, r.status, { error: `Anthropic ${r.status}: ${text.slice(0, 400)}` })
+    }
+    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' })
+    const reader = r.body?.getReader()
+    if (!reader) { res.end(); return }
+    const dec = new TextDecoder()
+    let buf = ''
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      buf += dec.decode(value, { stream: true })
+      const lines = buf.split('\n'); buf = lines.pop() || ''
+      for (const line of lines) {
+        if (!line.startsWith('data:')) continue
+        const raw = line.slice(5).trim()
+        if (!raw || raw === '[DONE]') continue
+        let evt; try { evt = JSON.parse(raw) } catch { continue }
+        if (evt.type === 'content_block_delta' && evt.delta?.text) {
+          res.write('data: ' + JSON.stringify({ choices: [{ delta: { content: evt.delta.text } }] }) + '\n\n')
+        } else if (evt.type === 'message_stop') {
+          res.write('data: [DONE]\n\n')
+        }
+      }
+    }
+    res.end()
+  } catch (e) {
+    try { sendJson(res, 502, { error: String(e?.message ?? e) }) } catch { try { res.end() } catch { /* closed */ } }
+  }
+}
+
 async function apiChat(req, res) {
   const body = await readBody(req)
   const s = await loadSettings()
   const base = engineBaseFor(s)
+  const secrets = await loadSecrets()
+  const auth = s.engineRuntime === 'cloud' ? authForCloud(s.engineProvider, secrets[s.engineProvider] || '') : {}
+  if (s.engineRuntime === 'cloud' && s.engineProvider === 'anthropic') {
+    return proxyAnthropicChat(res, body, s, base, auth)
+  }
   let headersSent = false
   try {
-    const r = await fetch(base + '/v1/chat/completions', {
+    const r = await fetch(chatUrl(base), {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...auth },
       body,
     })
     res.writeHead(r.status, {
@@ -399,6 +517,15 @@ async function apiEngineRestart(res) {
       return sendJson(res, 200, ok
         ? { ok: true, runtime: 'external', base, args: [], killed }
         : { ok: false, runtime: 'external', base, error: `No OpenAI-compatible server at ${base}. Start Colibri with: coli serve --model <model-dir> --port ${(() => { try { return new URL(base).port || s.enginePort } catch { return s.enginePort } })()}.` })
+    }
+    if (s.engineRuntime === 'cloud') {
+      const secrets = await loadSecrets()
+      const key = secrets[s.engineProvider] || ''
+      if (!key) return sendJson(res, 200, { ok: false, runtime: 'cloud', provider: s.engineProvider, error: 'No API key saved for this provider. Add the key in the provider card, then Apply again.' })
+      const ok = await engineModelsOk(base, authForCloud(s.engineProvider, key))
+      return sendJson(res, 200, ok
+        ? { ok: true, runtime: 'cloud', provider: s.engineProvider, base, args: [], killed }
+        : { ok: false, runtime: 'cloud', provider: s.engineProvider, base, error: `Provider ${s.engineProvider} did not answer at ${base}. Check the key, base URL, or network.` })
     }
   const model = useWsl ? toWslPath(s.engineModel) : s.engineModel
   const args = ['-m', model, '--host', '127.0.0.1', '--port', String(s.enginePort), '-c', String(s.engineCtx)]
@@ -734,6 +861,10 @@ http
     const path = new URL(req.url, 'http://x').pathname
     if (path === '/api/panel' || path.startsWith('/api/panel/')) return proxyPanel(req, res)
     if (path === '/api/models') return apiModels(res)
+    const providerKey = /^\/api\/providers\/([a-z0-9_-]+)\/key$/.exec(path)
+    if (providerKey && req.method === 'POST') return apiProviderKey(req, res, providerKey[1])
+    if (providerKey && req.method === 'DELETE') return apiProviderKey(req, res, providerKey[1], true)
+    if (path === '/api/providers') return apiProviders(res)
     if (path === '/api/chat' && req.method === 'POST') return apiChat(req, res)
     if (path === '/api/settings' && req.method === 'GET') return apiSettingsGet(res)
     if (path === '/api/settings' && req.method === 'POST') return apiSettingsPost(req, res)

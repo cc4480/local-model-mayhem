@@ -1,7 +1,24 @@
 import { useEffect, useMemo, useState } from 'react'
 import s from './EngineStudio.module.css'
 
+export type Provider = {
+  id: string
+  name: string
+  runtime: Runtime
+  kind?: string
+  keyConfigured?: boolean
+  keyEnv?: string
+  description?: string
+  base?: string
+  available?: boolean
+  status?: string
+  detail?: string
+  models?: EngineModel[]
+  capabilities?: string[]
+}
+
 export type EngineModel = {
+  id?: string
   path: string
   name: string
   size?: string
@@ -23,7 +40,8 @@ export type EngineModel = {
 type EngineSettings = {
   engineModel: string
   engineExe: string
-  engineRuntime?: 'windows' | 'wsl' | 'ollama' | 'external'
+  engineRuntime?: 'windows' | 'wsl' | 'ollama' | 'external' | 'cloud'
+  engineProvider?: string
   engineWslBin?: string
   engineBaseUrl?: string
   engineCtx: number
@@ -38,13 +56,14 @@ type Props = {
   settings: EngineSettings
   models: EngineModel[]
   ollama: EngineModel[]
+  providers?: Provider[]
   engineUp: boolean | null
   onSaveSettings: (patch: Partial<EngineSettings>) => Promise<unknown>
   onEngineRestarted: () => void
   onRefresh: () => void
 }
 
-type Runtime = 'windows' | 'wsl' | 'ollama' | 'external'
+type Runtime = 'windows' | 'wsl' | 'ollama' | 'external' | 'cloud'
 
 const RUNTIMES: { id: Runtime; label: string; sub: string }[] = [
   { id: 'windows', label: 'llama.cpp', sub: 'Dense + MoE · Windows' },
@@ -85,9 +104,10 @@ function recommendedCtx(m?: EngineModel | null): number {
 }
 
 export default function EngineStudio({
-  settings, models, ollama, engineUp, onSaveSettings, onEngineRestarted, onRefresh,
+  settings, models, ollama, providers, engineUp, onSaveSettings, onEngineRestarted, onRefresh,
 }: Props) {
   const [runtime, setRuntime] = useState<Runtime>((settings.engineRuntime as Runtime) || 'windows')
+  const [providerId, setProviderId] = useState(settings.engineProvider || 'llamacpp')
   const [model, setModel] = useState(settings.engineModel || '')
   const [ctx, setCtx] = useState(Number(settings.engineCtx) || 32768)
   const [threads, setThreads] = useState(Number(settings.engineThreads) || 4)
@@ -97,6 +117,9 @@ export default function EngineStudio({
   const [wslBin, setWslBin] = useState(settings.engineWslBin || '/home/one/src/loop9b-work/master/build/bin/llama-server')
   const [baseUrl, setBaseUrl] = useState(settings.engineBaseUrl || 'http://127.0.0.1:8081')
   const [useMtp, setUseMtp] = useState(false)
+  const [apiKey, setApiKey] = useState('')
+  const [keyBusy, setKeyBusy] = useState(false)
+  const [keyNote, setKeyNote] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState<string | null>(null)
   const [dirty, setDirty] = useState(false)
@@ -108,10 +131,20 @@ export default function EngineStudio({
     }),
     [models],
   )
-  const choices = runtime === 'ollama' ? ollama : runtime === 'external' ? [] : localGgufs
+  const activeProvider = providers?.find((p) => p.id === providerId) ?? providers?.find((p) => p.runtime === runtime) ?? null
+  const fallbackChoices = runtime === 'ollama' ? ollama : (runtime === 'external' || runtime === 'cloud') ? [] : localGgufs
+  const choices = activeProvider
+    ? ((runtime === 'external' || runtime === 'cloud') ? (activeProvider.models ?? []) : (activeProvider.models?.length ? activeProvider.models : fallbackChoices))
+    : fallbackChoices
   const selected = choices.find((m) => sameModel(m, model)) ?? null
   const selectedArch = archOf(selected)
-  const displayArch = runtime === 'ollama' ? 'Ollama' : runtime === 'external' ? 'External' : archLabel(selected)
+  const displayArch = runtime === 'ollama' ? 'Ollama' : runtime === 'external' || runtime === 'cloud' ? 'Cloud' : archLabel(selected)
+  const displayProviders: Provider[] = providers?.length
+    ? providers
+    : RUNTIMES.map((r) => ({
+        id: r.id, name: r.label, runtime: r.id as Runtime,
+        description: r.sub, detail: r.sub, status: '', models: [],
+      }))
 
   useEffect(() => {
     if (runtime === 'external' || !choices.length) return
@@ -126,6 +159,7 @@ export default function EngineStudio({
 
   useEffect(() => {
     setRuntime((settings.engineRuntime as Runtime) || 'windows')
+    setProviderId(settings.engineProvider || 'llamacpp')
     setModel(settings.engineModel || '')
     setCtx(Number(settings.engineCtx) || 32768)
     setThreads(Number(settings.engineThreads) || 4)
@@ -136,18 +170,29 @@ export default function EngineStudio({
     setBaseUrl(settings.engineBaseUrl || 'http://127.0.0.1:8081')
   }, [settings])
 
-  function changeRuntime(next: Runtime) {
+  function changeProvider(p: Provider) {
+    const next = p.runtime
+    setProviderId(p.id)
     setRuntime(next)
     setUseMtp(false)
     setDirty(true)
     setNote(null)
-    const nextChoices = next === 'ollama' ? ollama : next === 'external' ? [] : localGgufs
+    setKeyNote(null)
+    if (next === 'cloud') {
+      setBaseUrl(p.base || '')
+      const first = p.models?.[0]
+      setModel(first ? (first.path || first.id || '') : '')
+      return
+    }
+    const nextChoices = p.models?.length
+      ? p.models
+      : next === 'ollama' ? ollama : next === 'external' ? [] : localGgufs
     if (!nextChoices.some((m) => sameModel(m, model))) {
       const first = nextChoices[0]
       if (first) setModel(next === 'ollama' ? first.name : first.path)
     }
     if (next === 'wsl') {
-      const loop = localGgufs.find((m) => archOf(m) === 'loop9b')
+      const loop = nextChoices.find((m) => archOf(m) === 'loop9b')
       if (loop) setModel(loop.path)
     }
   }
@@ -160,6 +205,7 @@ export default function EngineStudio({
     const picked = choices.find((m) => sameModel(m, value))
     if (runtime !== 'ollama' && archOf(picked) === 'loop9b' && runtime !== 'wsl') {
       setRuntime('wsl')
+      setProviderId('loop9b')
     }
     if (runtime === 'wsl' && archOf(picked) !== 'loop9b' && picked) {
       setNote('This model is not Loop-9B; the WSL patched binary can still run it, but llama.cpp is the safer runtime.')
@@ -169,8 +215,8 @@ export default function EngineStudio({
 
   function resetAuto() {
     if (selected?.metadata?.context_length) setCtx(recommendedCtx(selected))
-    if (selectedArch === 'loop9b') setRuntime('wsl')
-    if (selectedArch === 'dense' || selectedArch === 'moe') setRuntime('windows')
+    if (selectedArch === 'loop9b') { setRuntime('wsl'); setProviderId('loop9b') }
+    if (selectedArch === 'dense' || selectedArch === 'moe') { setRuntime('windows'); setProviderId('llamacpp') }
     setDirty(true)
   }
 
@@ -192,6 +238,7 @@ export default function EngineStudio({
       await onSaveSettings({
         engineModel: model,
         engineRuntime: runtime,
+        engineProvider: providerId,
         engineWslBin: wslBin,
         engineBaseUrl: baseUrl,
         engineCtx: ctx,
@@ -236,16 +283,20 @@ export default function EngineStudio({
       </div>
 
       <div className={s.runtimes} role="group" aria-label="Runtime">
-        {RUNTIMES.map((r) => (
+        {displayProviders.map((p) => (
           <button
-            key={r.id}
+            key={p.id}
             type="button"
-            className={`${s.runtime} ${runtime === r.id ? s.runtimeOn : ''}`}
-            onClick={() => changeRuntime(r.id)}
-            aria-pressed={runtime === r.id}
+            className={`${s.runtime} ${providerId === p.id ? s.runtimeOn : ''}`}
+            onClick={() => changeProvider(p)}
+            aria-pressed={providerId === p.id}
+            title={p.detail || p.description || p.name}
           >
-            <span className={s.runtimeName}>{r.label}</span>
-            <span className={s.runtimeSub}>{r.sub}</span>
+            <span className={s.runtimeName}>
+              <span className={s.providerName}>{p.name}</span>
+              {p.status ? <em className={`${s.providerState} ${p.status === 'online' ? s.providerUp : p.status === 'ready' ? s.providerReady : p.status === 'needs-key' ? s.providerNeedsKey : s.providerDown}`}>{p.status}</em> : null}
+            </span>
+            <span className={s.runtimeSub}>{p.detail || p.description || ''}</span>
           </button>
         ))}
       </div>
@@ -253,7 +304,7 @@ export default function EngineStudio({
       <div className={s.grid}>
         <div className={s.field}>
           <label className={s.label} htmlFor="engine-model-select">Model</label>
-          {runtime === 'external' ? (
+          {(runtime === 'external' || runtime === 'cloud') && choices.length === 0 ? (
             <input
               id="engine-model-select"
               className={s.input}
@@ -288,7 +339,7 @@ export default function EngineStudio({
             {selected?.metadata?.mtp_layers ? <span className={s.badge}>MTP {selected.metadata.mtp_layers}</span> : null}
             {selected?.size && <span className={s.badge}>{selected.size}</span>}
           </div>
-          {runtime === 'external' && (
+          {(runtime === 'external' || runtime === 'cloud') && (
             <div className={s.field} style={{ marginTop: 8 }}>
               <label className={s.label} htmlFor="engine-base-url">OpenAI base URL</label>
               <input id="engine-base-url" className={s.input} value={baseUrl}
@@ -341,6 +392,46 @@ export default function EngineStudio({
           onChange={(e) => { setArgs(e.target.value); setDirty(true) }}
           placeholder="-fa on --no-mmap" spellCheck={false} />
       </div>
+
+      {runtime === 'cloud' && activeProvider ? (
+        <div className={s.field}>
+          <label className={s.label} htmlFor="provider-key">API key</label>
+          <div className={s.keyRow}>
+            <input
+              id="provider-key"
+              className={s.input}
+              type="password"
+              autoComplete="off"
+              value={apiKey}
+              onChange={(e) => setApiKey(e.target.value)}
+              placeholder={activeProvider.keyConfigured ? 'Key saved — paste a new key to replace it' : `Paste ${activeProvider.name} API key`}
+            />
+            <button className={s.ghost} disabled={keyBusy || !apiKey.trim()} onClick={async () => {
+              setKeyBusy(true)
+              setKeyNote(null)
+              try {
+                const r = await fetch('/api/providers/' + encodeURIComponent(activeProvider.id) + '/key', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ key: apiKey.trim() }),
+                })
+                const d = await r.json()
+                if (!d.ok) throw new Error(d.error || 'save failed')
+                setApiKey('')
+                setKeyNote('Key saved locally. Refreshing model discovery…')
+                onRefresh()
+              } catch (e: any) {
+                setKeyNote('Key save failed: ' + String(e?.message ?? e))
+              } finally { setKeyBusy(false) }
+            }}>{keyBusy ? 'Saving…' : 'Save key'}</button>
+          </div>
+          <p className={s.hint}>
+            {keyNote || (activeProvider.keyConfigured
+              ? 'A key is configured. Stored in secrets.json, never returned to the browser.'
+              : `Not configured. You can also set ${activeProvider.keyEnv || 'the provider env var'} before starting the app.`)}
+          </p>
+        </div>
+      ) : null}
 
       {selectedArch === 'loop9b' && selected?.metadata?.mtp_layers ? (
         <label className={s.check}>

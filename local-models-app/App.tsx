@@ -62,7 +62,8 @@ type AppSettings = {
   engineArgs: string
   enginePort: number
   engineCtx: number
-  engineRuntime?: 'windows' | 'wsl' | 'ollama' | 'external'
+  engineRuntime?: 'windows' | 'wsl' | 'ollama' | 'external' | 'cloud'
+  engineProvider?: string
   engineWslBin?: string
   engineBaseUrl?: string
   engineThreads?: number
@@ -176,6 +177,7 @@ const FALLBACK_SETTINGS: AppSettings = {
   enginePort: 8080,
   engineCtx: 32768, // 10k-token input slices + uncapped output room (Carlos, 2026-11-21)
   engineRuntime: 'windows',
+  engineProvider: 'llamacpp',
   engineWslBin: '/home/one/src/loop9b-work/master/build/bin/llama-server',
   engineBaseUrl: 'http://127.0.0.1:8081',
   engineThreads: 4,
@@ -718,6 +720,7 @@ export default function App() {
   const [engineBase, setEngineBase] = useState('http://127.0.0.1:8080')
   const [props, setProps] = useState<EngineProps>(null)
   const [settings, setSettings] = useState<AppSettings>(FALLBACK_SETTINGS)
+  const [providers, setProviders] = useState<any[]>([])
   const [mcpStatus, setMcpStatus] = useState<McpStatus>(null)
   const [pcToolNames, setPcToolNames] = useState<string[]>([])
   const [registry, setRegistry] = useState<Attachment[]>([])
@@ -820,13 +823,14 @@ export default function App() {
     setSwitchNote('Saving model setting…')
     try {
       const runtime = model.architecture === 'loop9b' || /loop|sensenova/i.test(model.path) ? 'wsl' : 'windows'
+      const provider = runtime === 'wsl' ? 'loop9b' : 'llamacpp'
       const save = await fetch('/api/settings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ engineModel: model.path, engineRuntime: runtime }),
+        body: JSON.stringify({ engineModel: model.path, engineRuntime: runtime, engineProvider: provider }),
       })
       if (!save.ok) throw new Error('could not save engineModel')
-      setSettings((prev) => ({ ...prev, engineModel: model.path, engineRuntime: runtime }))
+      setSettings((prev) => ({ ...prev, engineModel: model.path, engineRuntime: runtime, engineProvider: provider }))
       setSwitchNote('Restarting llama.cpp and loading weights into RAM…')
       const r = await fetch('/api/engine/restart', { method: 'POST' })
       const d = await r.json()
@@ -842,6 +846,16 @@ export default function App() {
     } catch (e: any) {
       setSwitchNote('Switch failed: ' + String(e?.message ?? e))
       setSwitchBusy(false)
+    }
+  }
+
+  async function loadProviders() {
+    try {
+      const r = await fetch('/api/providers')
+      const d = await r.json()
+      setProviders(Array.isArray(d.providers) ? d.providers : [])
+    } catch {
+      setProviders([])
     }
   }
 
@@ -881,6 +895,7 @@ export default function App() {
   useEffect(() => {
     loadModels()
     loadProps()
+    loadProviders()
     loadSettings()
     loadMcpStatus()
     const t = setInterval(() => {
@@ -1798,10 +1813,12 @@ export default function App() {
             <ModelsPage
               settings={settings}
               onSaveSettings={saveSettings}
+              providers={providers}
               engineUp={engineUp}
               onRefresh={() => {
                 loadModels()
                 loadProps()
+                loadProviders()
               }}
             />
           )}
@@ -1894,11 +1911,12 @@ export default function App() {
 /* ================= Models page ================= */
 
 function ModelsPage({
-  onRefresh, settings, onSaveSettings, engineUp,
+  onRefresh, settings, onSaveSettings, providers, engineUp,
 }: {
   onRefresh: () => void
   settings: AppSettings
   onSaveSettings: (patch: Partial<AppSettings>) => Promise<AppSettings>
+  providers: any[]
   engineUp: boolean | null
 }) {
   const [catalog, setCatalog] = useState<any>(null)
@@ -2083,6 +2101,7 @@ function ModelsPage({
             settings={settings}
             models={catalog?.local ?? []}
             ollama={catalog?.ollama ?? []}
+            providers={providers}
             engineUp={engineUp}
             onSaveSettings={onSaveSettings}
             onEngineRestarted={onRefresh}

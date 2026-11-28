@@ -10,6 +10,9 @@ venv/
 node_modules/
 npm-debug.log*
 
+# Build output (produced by `npm run build`, never committed)
+local-models-app/dist/
+
 # Runtime
 *.log
 nul
@@ -19,6 +22,16 @@ aux
 com[1-9]
 lpt[1-9]
 
+# Scratch / captured evidence (regenerated, never committed)
+pc-mcp-bridge/demo-evidence/
+claude-*.txt
+*.bak-*
+server.py.new
+
 # Editor / OS
 .DS_Store
 Thumbs.db
+.vscode/
+
+# Provider API keys (local only)
+local-models-app/secrets.json
