@@ -13,6 +13,10 @@ export type EngineModel = {
     experts?: number
     context_length?: number
     block_count?: number
+    mtp_layers?: number
+    loop_start?: number
+    loop_end?: number
+    loop_count?: number
   }
 }
 
@@ -92,6 +96,7 @@ export default function EngineStudio({
   const [args, setArgs] = useState(settings.engineArgs || '')
   const [wslBin, setWslBin] = useState(settings.engineWslBin || '/home/one/src/loop9b-work/master/build/bin/llama-server')
   const [baseUrl, setBaseUrl] = useState(settings.engineBaseUrl || 'http://127.0.0.1:8081')
+  const [useMtp, setUseMtp] = useState(false)
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState<string | null>(null)
   const [dirty, setDirty] = useState(false)
@@ -133,6 +138,7 @@ export default function EngineStudio({
 
   function changeRuntime(next: Runtime) {
     setRuntime(next)
+    setUseMtp(false)
     setDirty(true)
     setNote(null)
     const nextChoices = next === 'ollama' ? ollama : next === 'external' ? [] : localGgufs
@@ -148,6 +154,7 @@ export default function EngineStudio({
 
   function changeModel(value: string) {
     setModel(value)
+    setUseMtp(false)
     setDirty(true)
     setNote(null)
     const picked = choices.find((m) => sameModel(m, value))
@@ -178,6 +185,10 @@ export default function EngineStudio({
         ? 'Loading through WSL. Loop-9B can take 4–6 minutes to page into RAM …'
         : 'Saving settings and restarting llama.cpp …')
     try {
+      const mtpArgs = useMtp && selected?.metadata?.mtp_layers
+        ? '--spec-type draft-mtp --spec-draft-n-max 2'
+        : ''
+      const launchArgs = [args.trim(), mtpArgs].filter(Boolean).join(' ')
       await onSaveSettings({
         engineModel: model,
         engineRuntime: runtime,
@@ -187,7 +198,7 @@ export default function EngineStudio({
         engineThreads: threads,
         engineGpuLayers: gpuLayers,
         kvCacheType: kv,
-        engineArgs: args,
+        engineArgs: launchArgs,
       })
       const r = await fetch('/api/engine/restart', { method: 'POST' })
       const d = await r.json()
@@ -273,6 +284,8 @@ export default function EngineStudio({
             {selected?.metadata?.quant && <span className={s.badge}>{selected.metadata.quant}</span>}
             {selected?.metadata?.experts ? <span className={s.badge}>{selected.metadata.experts} experts</span> : null}
             {selected?.metadata?.context_length ? <span className={s.badge}>ctx {Number(selected.metadata.context_length).toLocaleString()}</span> : null}
+            {selected?.metadata?.loop_count ? <span className={s.badge}>loop ×{selected.metadata.loop_count}</span> : null}
+            {selected?.metadata?.mtp_layers ? <span className={s.badge}>MTP {selected.metadata.mtp_layers}</span> : null}
             {selected?.size && <span className={s.badge}>{selected.size}</span>}
           </div>
           {runtime === 'external' && (
@@ -328,6 +341,13 @@ export default function EngineStudio({
           onChange={(e) => { setArgs(e.target.value); setDirty(true) }}
           placeholder="-fa on --no-mmap" spellCheck={false} />
       </div>
+
+      {selectedArch === 'loop9b' && selected?.metadata?.mtp_layers ? (
+        <label className={s.check}>
+          <input type="checkbox" checked={useMtp} onChange={(e) => { setUseMtp(e.target.checked); setDirty(true) }} />
+          Use the optional MTP draft head (blk.{Number(selected.metadata.block_count || 1) - 1}); ignored without this flag.
+        </label>
+      ) : null}
 
       <div className={s.actions}>
         <button className={s.apply} onClick={apply} disabled={busy || !model}>

@@ -166,6 +166,10 @@ def gguf_summary(path: Path) -> dict:
         "quant": m.group(1).upper() if m else None,
         "context_length": meta.get(f"{arch}.context_length"),
         "block_count": meta.get(f"{arch}.block_count"),
+        "mtp_layers": meta.get(f"{arch}.nextn_predict_layers"),
+        "loop_start": meta.get(f"{arch}.loop.start"),
+        "loop_end": meta.get(f"{arch}.loop.end"),
+        "loop_count": meta.get(f"{arch}.loop.count"),
     }
 
 

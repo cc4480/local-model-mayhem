@@ -47,6 +47,9 @@
 .ghost:disabled { opacity: .45; cursor: default; }
 .dirty { color: #fbbf24; font: 10px/1.4 var(--font-mono, monospace); margin-left: 2px; }
 .note { margin: 10px 0 0; padding: 8px 10px; border-left: 2px solid rgba(34,197,94,.5); background: rgba(34,197,94,.05); color: #bbf7d0; font: 10.5px/1.5 var(--font-mono, monospace); }
+.check { display: flex; align-items: flex-start; gap: 8px; margin-top: 10px; color: #94a3b8; font: 10.5px/1.5 var(--font-mono, monospace); cursor: pointer; }
+.check input { margin-top: 2px; accent-color: #22c55e; }
+
 .foot { margin: 12px 0 0; color: #64748b; font: 10px/1.55 var(--font-mono, monospace); }
 
 @media (max-width: 760px) {
