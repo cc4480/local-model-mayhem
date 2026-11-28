@@ -175,13 +175,12 @@ function renderLoop9bFields() {
     return `<div class="field"><label>${label}</label><input data-loop9b="${id}" type="${f.type === 'number' ? 'number' : 'text'}" value="${esc(f.default || '')}" placeholder="${esc(f.placeholder || '')}"></div>`;
   }).join('');
   $('#loop9b-cmd-note').textContent = `${spec.path} — ${spec.note}`;
-  // Extra arguments: build.sh starts clean; only the bench scripts get the MTP flags.
+  // Extra arguments: only benchmark/MTP commands get the MTP flags.
+  // Build and verification scripts must start clean so stale flags never leak.
   const extra = $('#form-loop9b [name="extra_args"]');
   if (extra) {
-    if (sid === 'build') extra.value = '';
-    else if (sid === 'bench_chozen' || sid === 'bench_multiturn') {
-      extra.value = '--spec-type draft-mtp --spec-draft-n-max 2';
-    }
+    const mtp = sid === 'bench_chozen' || sid === 'bench_multiturn' || sid === 'verify_mtp';
+    extra.value = mtp ? '--spec-type draft-mtp --spec-draft-n-max 2' : '';
   }
 }
 $('#loop9b-command').addEventListener('change', renderLoop9bFields);
@@ -427,19 +426,34 @@ function renderLogLines(el, lines) {
   }
 }
 
+function jobStatusLabel(job) {
+  const code = job && job.result ? job.result.exit_code : null;
+  if (job && job.status === 'done' && code !== null && code !== undefined) {
+    return Number(code) === 0 ? 'done' : `failed (exit ${code})`;
+  }
+  if (job && (job.status === 'error' || job.error)) return 'failed';
+  return (job && job.status) || 'queued';
+}
+
 async function refreshJobs() {
   const jobs = await (await fetch('/api/jobs')).json();
   const sel = $('#job-select');
-  const current = sel.value;
-  sel.innerHTML = jobs.map(j => `<option value="${esc(j.id)}">${esc(j.status)} · ${esc(j.title)} (${esc(j.id)})</option>`).join('');
-  if (selectedJob && jobs.some(j => j.id === selectedJob)) sel.value = selectedJob;
-  else if (current && jobs.some(j => j.id === current)) sel.value = current;
+  const current = selectedJob || sel.value;
+  sel.innerHTML = jobs.map(j => `<option value="${esc(j.id)}">${esc(jobStatusLabel(j))} · ${esc(j.title)} (${esc(j.id)})</option>`).join('');
+  if (current && jobs.some(j => j.id === current)) sel.value = current;
   selectedJob = sel.value || null;
 }
+
+let lastJobBadge = null;
 
 async function refreshJob() {
   if (!selectedJob) return;
   const job = await (await fetch('/api/job/' + encodeURIComponent(selectedJob))).json();
+  const badge = `${job.id}:${job.status}:${job.result?.exit_code ?? ''}:${job.error ? 1 : 0}`;
+  if (badge !== lastJobBadge) {
+    lastJobBadge = badge;
+    refreshJobs();
+  }
   if (job.error) {
     setLog(String(job.error));
     if (job.kind === 'service-chat' && pendingChat) {
@@ -453,9 +467,13 @@ async function refreshJob() {
   const status = $('#job-status');
   const chatActive = job.kind === 'service-chat' && (job.status === 'queued' || job.status === 'running');
   const ready = chatActive && (job.logs || []).some(line => /\bReady\b/.test(line));
-  status.className = 'status ' + (chatActive ? (ready ? 'ready chip-ready' : 'starting') : job.status);
+  const exitCode = job.result?.exit_code;
+  const failedExit = job.status === 'done' && exitCode !== null && exitCode !== undefined && Number(exitCode) !== 0;
+  status.className = 'status ' + (failedExit ? 'error' : chatActive ? (ready ? 'ready chip-ready' : 'starting') : job.status);
   status.dataset.state = chatActive ? (ready ? 'ready' : 'starting') : '';
-  status.textContent = chatActive ? (ready ? 'Ready' : 'Starting / Loading weights into RAM...') : job.status;
+  status.textContent = failedExit
+    ? `failed (exit ${exitCode})`
+    : chatActive ? (ready ? 'Ready' : 'Starting / Loading weights into RAM...') : job.status;
   const typing = $('#chat-typing');
   if (typing) typing.classList.toggle('hidden', !chatActive);
   $('#job-title').textContent = job.title || '';

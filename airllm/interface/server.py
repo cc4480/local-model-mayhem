@@ -933,6 +933,32 @@ def _loop9b_work_dir(value) -> str:
     return raw
 
 
+def _loop9b_toolchain_paths() -> list[str]:
+    """Locate CMake/Ninja/MinGW even when the panel started before winget updated PATH."""
+    dirs: list[Path] = [Path(r"C:\Program Files\CMake\bin")]
+    winget = Path.home() / "AppData" / "Local" / "Microsoft" / "WinGet" / "Packages"
+    if winget.is_dir():
+        for pattern, exe in (("Ninja-build*", "ninja.exe"),
+                             ("BrechtSanders.WinLibs*", "g++.exe")):
+            for pkg in winget.glob(pattern):
+                for hit in pkg.rglob(exe):
+                    dirs.append(hit.parent)
+    for fallback in (Path("C:/Users/One/AppData/Local/hermes/tools/winlibs/mingw64/bin"),
+                     Path("C:/msys64/ucrt64/bin"), Path("C:/mingw64/bin"),
+                     Path("C:/Program Files/LLVM/bin")):
+        dirs.append(fallback)
+    seen, out = set(), []
+    for d in dirs:
+        key = str(d).lower()
+        if key in seen or not d.is_dir():
+            continue
+        if not any((d / exe).is_file() for exe in ("cmake.exe", "ninja.exe", "g++.exe", "gcc.exe")):
+            continue
+        seen.add(key)
+        out.append(str(d))
+    return out
+
+
 def run_loop9b(job: Job, cfg: dict):
     sid = cfg.get("command")
     spec = LOOP9B_COMMANDS.get(sid)
@@ -943,7 +969,9 @@ def run_loop9b(job: Job, cfg: dict):
         raise FileNotFoundError(path)
     values = cfg.get("fields") or {}
     if spec["kind"] == "bash":
-        cmd = [BASH_EXE, _msys_path(path)]
+        # Windows path for bash.EXE; MSYS path conversion stays enabled so
+        # native git.exe receives C:/... instead of writing under C:\c\...
+        cmd = [BASH_EXE, str(path)]
         cwd = str(LOOP9B_REPO / spec["cwd"]) if spec.get("cwd") else str(LOOP9B_REPO)
     else:
         cmd = [sys.executable, str(path)]
@@ -976,8 +1004,14 @@ def run_loop9b(job: Job, cfg: dict):
     if extra:
         cmd.extend(shlex.split(extra))
     if spec["kind"] == "bash":
-        # Keep /c/... script path intact; MSYS otherwise converts it and bash loses it.
-        env["MSYS_NO_PATHCONV"] = "1"
+        # These inherited flags make native git.exe treat /c/Users/... as a
+        # literal path and clone into C:\c\Users\... instead of C:\Users\...
+        for key in ("MSYS_NO_PATHCONV", "MSYS2_ARG_CONV_EXCL"):
+            env.pop(key, None)
+        tool_paths = _loop9b_toolchain_paths()
+        if tool_paths:
+            env["PATH"] = os.pathsep.join(tool_paths + [env.get("PATH", "")])
+            job.log("toolchain: " + os.pathsep.join(tool_paths))
     for key in ("TARGET", "WORK_DIR", "LLAMA_SENSENOVA_FUSED_MHC"):
         job.log(f"env {key}={env[key]}")
     job.log("$ " + " ".join(shlex.quote(a) for a in cmd))
