@@ -994,8 +994,8 @@ def run_loop9b(job: Job, cfg: dict):
         or env.get("WORK") or env.get("WORK_DIR") or LOOP9B_WORK_DEFAULT
     )
     env["WORK_DIR"] = work_dir
-    if "WORK" in env or values.get("WORK"):
-        env["WORK"] = work_dir
+    # build.sh reads WORK, not WORK_DIR; always set both so the default is stable.
+    env["WORK"] = work_dir
     env["LLAMA_SENSENOVA_FUSED_MHC"] = str(
         values.get("LLAMA_SENSENOVA_FUSED_MHC")
         or env.get("LLAMA_SENSENOVA_FUSED_MHC") or "1"
@@ -1012,7 +1012,7 @@ def run_loop9b(job: Job, cfg: dict):
         if tool_paths:
             env["PATH"] = os.pathsep.join(tool_paths + [env.get("PATH", "")])
             job.log("toolchain: " + os.pathsep.join(tool_paths))
-    for key in ("TARGET", "WORK_DIR", "LLAMA_SENSENOVA_FUSED_MHC"):
+    for key in ("TARGET", "WORK", "WORK_DIR", "LLAMA_SENSENOVA_FUSED_MHC"):
         job.log(f"env {key}={env[key]}")
     job.log("$ " + " ".join(shlex.quote(a) for a in cmd))
     job.log("cwd: " + cwd)
