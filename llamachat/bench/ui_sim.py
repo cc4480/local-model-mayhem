@@ -1,9 +1,9 @@
 """Replay what Llama Chat does on 127.0.0.1:8080: system message from the server's
 ui-config, tools from GET /tools, model turns via /v1/chat/completions (thinking off),
 tool calls via POST /tools. Usage: python3 ui_sim.py "question" """
-import json, sys, time, urllib.request
+import json, os, sys, time, urllib.request
 
-B = "http://127.0.0.1:8080"
+B = os.environ.get("LLAMA_BASE", "http://127.0.0.1:8080")
 
 
 def req(path, body=None):

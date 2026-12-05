@@ -22,7 +22,7 @@ if not os.path.exists(base_path):   # first run: keep the model's own template a
     if os.path.exists(out_path):      # an earlier primer template: undo the primer
         current = open(out_path).read()
     else:                             # fresh setup: ask a llama-server running the model's own template
-        props = os.environ.get("LLAMA_PROPS_URL", "http://127.0.0.1:8080/props")
+        props = os.environ.get("LLAMA_PROPS_URL") or os.environ.get("LLAMA_BASE", "http://127.0.0.1:8080") + "/props"
         current = json.load(urllib.request.urlopen(props, timeout=10))["chat_template"]
     open(base_path, "w").write(SET.sub(lambda m: ORIGINAL, current, count=1))
 base = open(base_path).read()

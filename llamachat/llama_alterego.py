@@ -190,9 +190,9 @@ async def main():
     ap.add_argument("--tools", default="all",
                     help="'all' (default), 'safe', or comma-separated tool names")
     ap.add_argument("--list", action="store_true", help="list every bridge tool and exit")
-    ap.add_argument("--target", choices=list(TARGETS), default=os.environ.get("LLAMA_TOOLS_TARGET", "real"),
-                    help="real = this machine via the linux bridge (default); mock = in-memory "
-                         "test bridge; codemode = the ~/super-anything gateway (650 tools behind 5)")
+    ap.add_argument("--target", choices=list(TARGETS), default=os.environ.get("LLAMA_TOOLS_TARGET", "codemode"),
+                    help="codemode (default) = every tool through the codemode gateway, one execute tool; "
+                         "real = raw bridge tools on :8767; mock = in-memory test bridge")
     ap.add_argument("--max-steps", type=int, default=8, help="max tool rounds per question")
     ap.add_argument("--home", help="home folder the file tools are jailed to (default: per target)")
     ap.add_argument("--system", help="replace the default system prompt")

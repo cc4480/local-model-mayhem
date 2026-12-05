@@ -1,15 +1,22 @@
 #!/bin/bash
-# llama-server: Spark-X2.6-4B + Llama Chat web UI + codemode tools, on 127.0.0.1:8080.
+# llama-server: Spark-X2.6-4B + Llama Chat web UI + codemode tools, on 127.0.0.1:$SPARK_PORT (default 8080).
 # Expects, next to this script: llama-b12921/ (llama.cpp release), the GGUF model,
 # spark-chat-template.jinja (from build-template.py), mcp-servers.json, ui-config.json.
 #
-# Threads: -t 8 -tb 8 on a 6-core / 12-vCPU VM. 12 threads stall whenever Chrome/Xorg/RDP
-# take a slice of CPU (generation fell to 0.3-2 tok/s); 8 stays steady. See README.
+# Machine-specific sizes go in an optional spark.env next to this script, e.g.
+#   SPARK_PORT=8081  SPARK_CTX=32768  SPARK_THREADS=3  SPARK_BATCH_THREADS=3
+# Defaults are for a 6-core / 12-vCPU VM: there 12 threads stalled whenever the desktop
+# took a slice of CPU (0.3-2 tok/s), while 8 stayed steady. Use fewer threads than cores.
 cd "$(dirname "$(readlink -f "$0")")" || exit 1
+[ -f spark.env ] && . ./spark.env
+PORT=${SPARK_PORT:-8080}
+CTX=${SPARK_CTX:-156000}
+THREADS=${SPARK_THREADS:-8}
+BATCH_THREADS=${SPARK_BATCH_THREADS:-$THREADS}
 # Optional overrides used by bench/bench_config.sh (missing file = defaults)
 MODEL=$(cat spark-model 2>/dev/null || echo Spark-X2.6-4B-Q4_K_M.gguf)
 EXTRA=$(cat spark-extra-args 2>/dev/null)
-exec ./llama-b12921/llama-server -m "$MODEL" --host 127.0.0.1 --port 8080 \
-  -c 156000 -t 8 -tb 8 -fa on -np 1 \
+exec ./llama-b12921/llama-server -m "$MODEL" --host 127.0.0.1 --port "$PORT" \
+  -c "$CTX" -t "$THREADS" -tb "$BATCH_THREADS" -fa on -np 1 \
   --jinja --chat-template-file "$PWD/spark-chat-template.jinja" --reasoning-format deepseek \
   --mcp-servers-config "$PWD/mcp-servers.json" --ui-config-file "$PWD/ui-config.json" $EXTRA

@@ -5,9 +5,9 @@ tool calls via POST /tools, no client system message: the primer comes from the 
 template), at temperature 0 so every configuration produces the same text and only
 the speed differs. Usage: python3 spec_bench.py LABEL
 """
-import json, sys, time, urllib.request
+import json, os, sys, time, urllib.request
 
-B = "http://127.0.0.1:8080"
+B = os.environ.get("LLAMA_BASE", "http://127.0.0.1:8080")
 QUESTIONS = [
     "What is the date and time right now?",
     "How much free disk space is there, and what OS is this?",

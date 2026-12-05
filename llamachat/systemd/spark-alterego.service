@@ -1,7 +1,9 @@
 [Unit]
-Description=AlterEgo bridge (linux provider, no-prompt) on 127.0.0.1:8767
+Description=AlterEgo bridge (linux provider) on 127.0.0.1:8767
 
 [Service]
+# Read-only by default. On a dedicated test machine only, allow every tool with no prompts:
+#Environment=ALTEREGO_DONTASK=1
 ExecStart=%h/spark-test/run-alterego-linux.sh
 Restart=on-failure
 RestartSec=5

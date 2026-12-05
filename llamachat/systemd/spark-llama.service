@@ -1,5 +1,5 @@
 [Unit]
-Description=Spark-X2.6 llama-server + Llama Chat UI + codemode tools on 127.0.0.1:8080
+Description=Spark-X2.6 llama-server + Llama Chat UI + codemode tools (port from spark.env)
 Wants=spark-alterego.service
 After=spark-alterego.service
 
@@ -7,8 +7,8 @@ After=spark-alterego.service
 ExecStart=%h/spark-test/run-spark.sh
 Restart=on-failure
 RestartSec=5
-StandardOutput=append:%h/spark-test/server-32k.log
-StandardError=append:%h/spark-test/server-32k.log
+StandardOutput=append:%h/spark-test/server.log
+StandardError=append:%h/spark-test/server.log
 
 [Install]
 WantedBy=default.target

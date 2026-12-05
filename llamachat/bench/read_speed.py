@@ -1,11 +1,11 @@
 """Measure prompt-read latency on 127.0.0.1:8080: a first turn, then a short follow-up
 that only adds a few new tokens (the case that used to take ~4 s)."""
-import json, urllib.request
+import json, os, urllib.request
 
 
 def chat(msgs):
     r = urllib.request.Request(
-        "http://127.0.0.1:8080/v1/chat/completions", headers={"Content-Type": "application/json"},
+        os.environ.get("LLAMA_BASE", "http://127.0.0.1:8080") + "/v1/chat/completions", headers={"Content-Type": "application/json"},
         data=json.dumps({"messages": msgs, "max_tokens": 60,
                          "chat_template_kwargs": {"enable_thinking": False}}).encode())
     return json.load(urllib.request.urlopen(r, timeout=300))

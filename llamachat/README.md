@@ -1,39 +1,45 @@
 # llamachat — Spark-X2.6 + Llama Chat + codemode + AlterEgo
 
 A local, CPU-only tool-calling setup: the **Spark-X2.6-4B** model on llama.cpp's
-`llama-server`, used from its built-in **Llama Chat** web UI, with every
-**AlterEgo** PC tool reachable through a **codemode** gateway (one `execute` tool
-that runs JavaScript instead of 109 separate tool definitions).
-
-Built and measured on a dedicated test VM: Debian 13, 6 cores / 12 vCPUs (Xeon,
-AVX-512), 70 GB RAM, no GPU, XFCE desktop over remote desktop.
+`llama-server`, used from its built-in **Llama Chat** web UI. Every tool goes through
+**codemode**: the model gets exactly **one** tool, `codemode_execute`, and writes a short
+JavaScript program in which every **AlterEgo** PC tool is a function
+(`await alterego.list_windows({})`), with `codemode.search` / `codemode.describe` for discovery.
 
 ```
-Llama Chat (browser, 127.0.0.1:8080)
-  └─ llama-server :8080  Spark-X2.6-4B-Q4_K_M, codemode primer baked into the chat template
-       └─ codemode gateway (stdio child, --mcp-servers-config)   search / describe / execute
-            └─ AlterEgo bridge :8767 (alterego-pc-agent, Linux provider)   109 PC tools
+Llama Chat (browser, 127.0.0.1:$SPARK_PORT)
+  └─ llama-server   Spark-X2.6-4B-Q4_K_M, codemode primer baked into the chat template
+       └─ codemode-expose.mjs        shows only `execute` to the client
+            └─ codemode gateway       search / describe / call inside the program, scope gate per call
+                 └─ alterego-stdio.py    stdio relay (a local upstream, like super-anything's)
+                      └─ AlterEgo bridge :8767 (alterego-pc-agent, Linux provider)   109 PC tools
 ```
 
-| Port | What |
-|---|---|
-| 8080 | llama-server: model + Llama Chat UI + server-side MCP tools (loopback only) |
-| 8767 | AlterEgo bridge, Linux provider, don't-ask mode (loopback, bearer token) |
-| 8766 | AlterEgo bridge, mock provider (optional, for safe tests) |
+Two machines have run it:
+
+| | Desktop (current) | Test VM (retired) |
+|---|---|---|
+| Hardware | i5-7600, 4 cores, 15 GB RAM | Xeon, 6 cores / 12 vCPUs, 70 GB RAM |
+| Desktop | KDE Plasma (Wayland) | XFCE over xrdp |
+| AlterEgo | **read-only** (default) | no-prompt (`ALTEREGO_DONTASK=1`) |
+| `spark.env` | port 8081, 32k context, `-t 3 -tb 3` | port 8080, 156k context, `-t 8 -tb 8` |
+| App note | `skills/cap-alterego.md` | `skills/editions/cap-alterego.xfce-vm-dontask.md` |
 
 ## Files
 
 | File | What |
 |---|---|
-| `run-spark.sh` | Starts llama-server with the tuned flags (`-c 156000 -t 8 -tb 8 -fa on -np 1`), the primer template, codemode and the UI defaults |
-| `run-alterego-linux.sh` | AlterEgo bridge on the real machine, **no approval prompts**: test machines only |
-| `run-alterego-mock.sh` | AlterEgo bridge with the in-memory mock provider |
-| `codemode-primer.md` | What code mode is, the rules, and worked examples: the model's "quick training" |
-| `skills/cap-alterego.md` | Per-app notes in the super-anything `cap-*` format: what works on this machine and shell recipes for what doesn't |
+| `run-spark.sh` | llama-server with `-fa on -np 1`, the primer template, codemode and the UI defaults; port, context and threads from `spark.env` |
+| `run-alterego-linux.sh` | AlterEgo bridge on 127.0.0.1:8767. **Read-only by default**; `ALTEREGO_DONTASK=1` allows every tool with no prompts (test machines only) |
+| `run-alterego-mock.sh` | AlterEgo bridge with the in-memory mock provider (:8766) |
+| `codemode-expose.mjs` | Filters the gateway's tools for the client: only `execute` by default (`CODEMODE_EXPOSE`) |
+| `alterego-stdio.py` | stdio ↔ HTTP relay that attaches the bridge to codemode as a local upstream (standard library only) |
+| `codemode-primer.md` | What code mode is, the rules ("everything goes through execute"), and worked examples |
+| `skills/cap-alterego.md` | App note in the super-anything `cap-*` format for this machine; `skills/editions/` has the others |
 | `build-template.py` | Bakes primer + app notes into the model's chat template (`spark-chat-template.jinja`) |
-| `llama_alterego.py`, `chat.sh` | Terminal chat with the same tools (`--target codemode`, `real`, or `mock`) |
+| `llama_alterego.py`, `chat.sh` | Terminal chat, codemode by default (`--target real` / `mock` for raw bridge tools) |
 | `test_tools.py` | Plain tool-calling test with three local tools (weather, calculator, time) |
-| `config/` | Examples for `mcp-servers.json`, codemode `upstreams.json`, `ui-config.json` |
+| `config/` | Examples: `spark.env`, `mcp-servers.json`, codemode `upstreams.json`, `ui-config.json` |
 | `systemd/` | User services that start the bridge and llama-server at login and restart them on crashes |
 | `bench/` | Repeatable benchmarks: `spec_bench.py`, `bench_config.sh`, `ui_sim.py`, `read_speed.py` |
 
@@ -45,40 +51,50 @@ Llama Chat (browser, 127.0.0.1:8080)
   `mcp>=2 uvicorn mss psutil websocket-client Pillow`
 - codemode gateway: from the private `cc4480/super-anything` repo
   (`.mcp-cli-bridge/codemode/`: `server.js`, `core.mjs`, `scope.mjs`, `package.json`,
-  `node_modules/`, `engagements/README.md`), copied to `./codemode/`
+  `node_modules/`, `engagements/README.md`), copied to `./codemode/`. Use a **separate copy** with
+  its own `upstreams.json`: super-anything's own config attaches AlterEgo with full access.
 - Node.js 20+ and Python 3.11+
 
-## Setup (on the test machine, in `~/spark-test`)
+## Setup (in `~/spark-test`)
 
-1. Put this folder's files in `~/spark-test`, plus `llama-b12921/`, the model, `alterego-pc-agent/` and `codemode/`.
+1. Put this folder's files in `~/spark-test`, plus `llama-b12921/`, the model, `alterego-pc-agent/`
+   and `codemode/`. Copy `config/spark.env.example` to `spark.env` and pick the machine's values
+   (port must be free; use fewer threads than physical cores).
 2. Bridge venv. Without `python3-venv` or sudo, borrow another venv's pip:
    `python3 -m venv --without-pip alterego-pc-agent/.venv && OTHER/venv/bin/python -m pip --python alterego-pc-agent/.venv/bin/python install "mcp>=2.0" uvicorn mss psutil websocket-client Pillow`
 3. Start the bridge (`./run-alterego-linux.sh &`), read the pairing code from its output, then pair:
    `curl -s -X POST http://127.0.0.1:8767/pair -d '{"code":"123456"}'`. Save the token as
    `alterego-run-linux/client_token` (mode 600).
-4. codemode: write `codemode/upstreams.json` from `config/upstreams.example.json` with that token (mode 600).
-   Write `mcp-servers.json` from `config/mcp-servers.example.json` and copy `config/ui-config.json`.
-5. Build the tool catalog once: `./chat.sh -p "hi"`.
-6. Build the primer template. Start the model once with its own template
-   (`./llama-b12921/llama-server -m Spark-X2.6-4B-Q4_K_M.gguf --jinja --port 8080 &`), run
-   `alterego-pc-agent/.venv/bin/python build-template.py`, then stop that server.
-7. Auto-start: copy `systemd/*.service` to `~/.config/systemd/user/`, then
-   `systemctl --user daemon-reload && systemctl --user enable --now spark-alterego spark-llama`.
-8. Open **http://127.0.0.1:8080** on that machine. Turn thinking off with the lightbulb button.
+4. codemode: write `codemode/upstreams.json` from `config/upstreams.example.json` and
+   `mcp-servers.json` from `config/mcp-servers.example.json` (real paths and `node` path), and
+   copy `config/ui-config.json`. Build the catalog once: `./chat.sh -p "hi"` (or call the gateway's `refresh`).
+5. Primer template: start the model once with its own template
+   (`./llama-b12921/llama-server -m Spark-X2.6-4B-Q4_K_M.gguf --jinja --port $SPARK_PORT &`), run
+   `LLAMA_BASE=http://127.0.0.1:$SPARK_PORT alterego-pc-agent/.venv/bin/python build-template.py`, stop that server.
+6. Start: `./run-spark.sh` (or copy `systemd/*.service` to `~/.config/systemd/user/` and
+   `systemctl --user enable --now spark-alterego spark-llama`).
+7. Open **http://127.0.0.1:$SPARK_PORT**. Turn thinking off with the lightbulb button. In the
+   **+ → Tools** menu, switch off Llama Chat's built-in browser tools so `codemode_execute` is the
+   only tool (the server cannot turn those off; the choice is saved in the browser).
 
 **Changing what the model knows:** edit `codemode-primer.md` or `skills/cap-alterego.md`, then run
-`build-template.py` and `systemctl --user restart spark-llama`.
+`build-template.py` and restart llama-server.
 
-## Why the primer lives in the chat template
+## Why it is wired this way
 
-Llama Chat keeps its own settings in the browser. `--ui-config-file` only sets *defaults*, so a
-browser that was used before keeps its saved (often empty) system message, and the model gets the
-tools without any instructions. Baking the primer into the template's default system prompt makes
-every client get it. A system message typed in the UI is added after it.
+- **Primer in the chat template:** Llama Chat keeps its own settings in the browser, and
+  `--ui-config-file` only sets defaults, so a browser used before keeps its saved (often empty)
+  system message. Baking the primer into the template's default system prompt reaches every client.
+- **Only `execute` exposed:** with all five gateway tools visible, the model called `search` as its
+  own step, then a tool that fails on that desktop, then the shell recipe (4 rounds, 213 s). With
+  one tool it does discovery and calls inside one program.
+- **stdio relay instead of an HTTP upstream:** codemode requires a scope engagement before it dials
+  any HTTP upstream (it treats them as remote). The bridge is local, so it is attached the way
+  super-anything attaches alterego: as a stdio process. The per-call scope gate still applies.
 
 ## What we measured
 
-**Primer effect** (same question: *"What OS and hostname is this, and which windows are open?"*)
+**Primer effect** (test VM; same question: *"What OS and hostname is this, and which windows are open?"*)
 
 | Primer | Result |
 |---|---|
@@ -86,8 +102,8 @@ every client get it. A system message typed in the UI is added after it.
 | long custom primer | 1 program, 74 s |
 | codemode style + worked examples | 1 program, 62 s; date/time 18 s, disk+OS 21 s, biggest file 16 s |
 
-**Threads** (llama-bench, idle VM, tok/s writing). Under load, 12 threads swung between ~2 and ~18;
-8 stayed steady:
+**Threads on the test VM** (llama-bench, tok/s writing). Under load, 12 threads swung between
+~2 and ~18; 8 stayed steady:
 
 | Threads | idle, fa on | with 2 busy cores |
 |---|---|---|
@@ -98,7 +114,15 @@ every client get it. A system message typed in the UI is added after it.
 Prompt reading with `-tb 12` under desktop load took ~4 s for any small read (18 tokens: 7.7 s).
 With `-tb 8`: 0.56 s.
 
-**Tool-calling benchmark** (`bench/spec_bench.py`: 4 questions, temperature 0, 8 tool rounds total)
+**Threads on the 4-core desktop** (llama-bench with the desktop running, fa on)
+
+| Threads | Reading | Writing |
+|---|---|---|
+| 2 | 23.8 | 7.6 |
+| **3** | 34.0 | **8.7** |
+| 4 | 42.7 ± 2.6 | 9.0 |
+
+**Tool-calling benchmark on the test VM** (`bench/spec_bench.py`: 4 questions, temperature 0)
 
 | Setup | Writing | Total | Notes |
 |---|---|---|---|
@@ -108,14 +132,16 @@ With `-tb 8`: 0.56 s.
 | Q4_0 (from full precision) | 11.0 | 135 s | one wrong answer ("80 GB") |
 | IQ4_NL (from full precision) | 10.5 | 137 s | correct, ~1% faster overall |
 
-On this CPU the model writes at ~10–13 tok/s and reads at ~50–70 tok/s whatever the file; most of
-a turn is reading. The next real step up is a GPU.
+On a CPU the model writes at ~9–13 tok/s and reads at ~35–70 tok/s whatever the file; most of a
+turn is reading. The next real step up is a GPU.
 
-## Known limits on an XFCE machine
+## Known limits
 
-- AlterEgo's window, screenshot, clipboard and input tools need KDE (KWin, Spectacle, ydotool).
-  The app notes teach the model `xprop`, `xfce4-screenshooter` and `xdg-open` instead.
+- Read-only desktop: shell, file writes, input and window actions are denied by design; there is no
+  shell, so anything that needs a command (disk space, packages) cannot be answered there.
+- KDE Wayland: `screenshot` times out (Spectacle). XFCE: window, screenshot, clipboard and input
+  tools need KDE; the VM app note teaches `xprop`, `xfce4-screenshooter` and `xdg-open` instead.
 - No mouse/keyboard control without the `input` group + `ydotoold` setup (needs sudo).
 - codemode's scope gate refuses web tools (`web_fetch`, `browser_*`, …) unless an engagement file allows them.
 - Llama Chat stops an agent run after `agenticMaxTurns` (10) rounds; raise it in Settings for long tasks.
-- With MCP tools enabled, llama-server only accepts same-origin browser requests: use port 8080 directly, not a proxy.
+- With MCP tools enabled, llama-server only accepts same-origin browser requests: open its own port, not a proxy.

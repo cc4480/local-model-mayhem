@@ -1,9 +1,13 @@
 {
   "servers": {
     "alterego": {
-      "transport": "streamable-http",
-      "url": "http://127.0.0.1:8767/mcp",
-      "headers": { "Authorization": "Bearer <token from alterego-run-linux/client_token>" },
+      "transport": "stdio",
+      "command": "/usr/bin/python3",
+      "args": ["/home/YOU/spark-test/alterego-stdio.py"],
+      "env": {
+        "ALTEREGO_URL": "http://127.0.0.1:8767/mcp",
+        "ALTEREGO_TOKEN_FILE": "/home/YOU/spark-test/alterego-run-linux/client_token"
+      },
       "enabled": true,
       "startupTimeoutMs": 20000,
       "toolLoading": "eager"
