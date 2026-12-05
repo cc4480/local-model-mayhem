@@ -1,0 +1,12 @@
+{
+  "servers": {
+    "alterego": {
+      "transport": "streamable-http",
+      "url": "http://127.0.0.1:8767/mcp",
+      "headers": { "Authorization": "Bearer <token from alterego-run-linux/client_token>" },
+      "enabled": true,
+      "startupTimeoutMs": 20000,
+      "toolLoading": "eager"
+    }
+  }
+}

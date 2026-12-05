@@ -25,6 +25,9 @@ Consolidated codebase for a local, CPU-first LLM control panel and its React/Nod
   - `bridge/` — bridge demo/tool helpers
   - `start-loopback.bat` — starts the bridge on loopback
 - `local-models-app/mcpn-proxy.mjs` — local MCP3 proxy on `127.0.0.1:8090`, forwards tools/list + tools/call to the bridge
+- `llamachat/` — Spark-X2.6-4B on `llama-server` with its Llama Chat web UI, every AlterEgo
+  tool through a codemode gateway, the codemode primer baked into the chat template, Linux
+  test-VM launchers/services and the speed benchmarks ([llamachat/README.md](llamachat/README.md))
 
 ## Ports
 
@@ -35,6 +38,7 @@ Consolidated codebase for a local, CPU-first LLM control panel and its React/Nod
 | 8080 | React app's llama.cpp engine |
 | 8090 | mcpn-proxy (MCP3 JSON-RPC) |
 | 8765 | AlterEgo PC bridge (loopback) |
+| 8767 | llamachat: AlterEgo Linux bridge behind codemode (loopback, test VM) |
 | 8880 | Example Flask Serve manager service |
 
 ## Quick start
