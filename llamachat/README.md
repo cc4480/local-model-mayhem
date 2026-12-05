@@ -32,7 +32,7 @@ Two machines have run it:
 |---|---|
 | `start-llamachat.sh` / `stop-llamachat.sh` | One-click start (bridge, then llama-server + codemode, then opens Llama Chat) and stop |
 | `install-launcher.sh` | Adds a **llamachat** start button to the app menu and the desktop (right-click: Stop llamachat) |
-| `run-spark.sh` | llama-server with `-fa on -np 1`, the primer template, codemode and the UI defaults; port, context and threads from `spark.env` |
+| `run-spark.sh` | llama-server with `-fa on -np 1`, the primer template, codemode and the UI defaults; port, context, threads, llama.cpp build (`SPARK_BIN`) and DSpark drafter (`SPARK_DRAFT`) from `spark.env` |
 | `run-alterego-linux.sh` | AlterEgo bridge on 127.0.0.1:8767. **Read-only by default**; `ALTEREGO_DONTASK=1` allows every tool with no prompts (test machines only) |
 | `run-alterego-mock.sh` | AlterEgo bridge with the in-memory mock provider (:8766) |
 | `codemode-expose.mjs` | Filters the gateway's tools for the client: only `execute` by default (`CODEMODE_EXPOSE`) |
@@ -44,7 +44,7 @@ Two machines have run it:
 | `test_tools.py` | Plain tool-calling test with three local tools (weather, calculator, time) |
 | `config/` | Examples: `spark.env`, `mcp-servers.json`, codemode `upstreams.json`, `ui-config.json` |
 | `systemd/` | User services that start the bridge and llama-server at login and restart them on crashes |
-| `bench/` | Repeatable benchmarks: `spec_bench.py`, `bench_config.sh`, `ui_sim.py`, `read_speed.py` |
+| `bench/` | Repeatable benchmarks: `spec_bench.py`, `bench_config.sh`, `ui_sim.py`, `read_speed.py`, `dspark_bench.py` (speculative decoding) |
 
 ## External dependencies (not bundled)
 
@@ -154,7 +154,71 @@ With `-tb 8`: 0.56 s.
 | IQ4_NL (from full precision) | 10.5 | 137 s | correct, ~1% faster overall |
 
 On a CPU the model writes at ~9–13 tok/s and reads at ~35–70 tok/s whatever the file; most of a
-turn is reading. The next real step up is a GPU.
+turn is reading. Writing is limited by memory bandwidth (dual-channel DDR4-2400 on the desktop:
+~8–9 tok/s at best), so the software step up is DSpark below; past that it takes a GPU.
+
+**Other model tried on the desktop:** Nanbeige4.2-3B (looped, 22 layers × 2) Q4_K_M writes at
+2.9 tok/s (Spark: 6.6, both at 2048 tokens of context, `-t 3`) and took 1,498 s for the five
+tool tests below against Spark's 500 s. Spark stays.
+
+## DSpark speculative decoding (desktop)
+
+DSpark is a small block drafter trained for Spark: it guesses the next tokens, and Spark checks
+a whole block in one pass. On a bandwidth-bound CPU that turns idle compute into speed. It is
+**on** on the desktop.
+
+**Build.** It needs llama.cpp PR [#31372](https://github.com/ggml-org/llama.cpp/pull/31372)
+(not merged yet; tested at head `6474b0b`). No sudo needed, CMake and Ninja come from pip:
+
+```bash
+python3 -m venv .buildtools && .buildtools/bin/pip install cmake ninja
+export PATH="$PWD/.buildtools/bin:$PATH"
+git init llama-dspark/src && cd llama-dspark/src
+git fetch --depth 1 https://github.com/ggml-org/llama.cpp pull/31372/head && git checkout FETCH_HEAD
+cmake -S . -B ../build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=ON \
+  -DLLAMA_CURL=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF
+cmake --build ../build --target llama-server llama-bench -j 4     # ~3.5 min on 4 cores
+```
+
+**Drafter.** `dspark-Paretrix-Balanced.gguf` (435 MB) from Hugging Face
+`Soulfate24/Spark-X2.6-4B-DSpark-Paretrix-GGUF`, in `drafters/`. The official
+`XHToken` BF16 drafter does not load on this build (`tensor 'blk.0.attn_q_norm.weight' not found`).
+
+**Turn it on** in `spark.env` (remove the three lines to go back to the b12921 release):
+
+```
+SPARK_BIN=./llama-dspark/build/bin/llama-server
+SPARK_DRAFT=drafters/dspark-Paretrix-Balanced.gguf
+SPARK_DRAFT_ARGS="--spec-draft-p-min 0.5 --spec-draft-n-max 4"
+```
+
+**Speed** (`bench/dspark_bench.py`: 5 fixed prompts, temperature 0, thinking off, same build,
+`-t 3`; tok/s writing, drafts accepted)
+
+| Setup | prose | code | json | codemode | math | Overall | Accepted |
+|---|---|---|---|---|---|---|---|
+| no drafter | 8.27 | 8.43 | 8.42 | 8.59 | 8.43 | 8.41 | — |
+| Paretrix, default (n-max 4) | 5.94 | 10.68 | 9.76 | 11.39 | 12.42 | 9.23 | 58% |
+| Paretrix lite (220 MB) | 5.80 | 10.63 | 9.45 | 8.99 | 12.96 | 8.95 | 47% |
+| **Paretrix, p-min 0.5, n-max 4** | 6.94 | 11.40 | 10.66 | 11.75 | 12.16 | **9.98 (+19%)** | 80% |
+| Paretrix, p-min 0.75, n-max 4 | 6.42 | 10.73 | 10.16 | 11.85 | 11.43 | 9.47 | 93% |
+| Paretrix, p-min 0.75, n-max 6 | 5.64 | 10.12 | 9.40 | 10.85 | 10.94 | 8.61 | 90% |
+
+Code, JSON and codemode programs (what tool calls are made of) get +27–37%. Free prose is
+~17% slower: the drafter guesses wrong more often there, and each miss costs a verify pass.
+
+**Tool tests** (`bench/ui_sim.py`, which runs the Llama Chat agent loop against the server; same five questions, seconds per answer)
+
+| Question | before | DSpark |
+|---|---|---|
+| What time is it? | 126 | 68 |
+| What windows are open? | 61 | 28 |
+| How much free disk space? | 26 | 24 |
+| Latest llama.cpp release (web search) | 156 | 99 (better answer) |
+| Which files mention llama-server? | 131 | 535 (wrote a 633-token answer) |
+
+Without the long-answer outlier: 369 s → 219 s (−41%). Per-turn writing speed 6.4–9.4 tok/s
+against 5.3–6.1 before.
 
 ## Known limits
 

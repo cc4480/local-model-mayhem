@@ -13,10 +13,18 @@ PORT=${SPARK_PORT:-8080}
 CTX=${SPARK_CTX:-156000}
 THREADS=${SPARK_THREADS:-8}
 BATCH_THREADS=${SPARK_BATCH_THREADS:-$THREADS}
+# llama.cpp build: SPARK_BIN (default the b12921 release). DSpark speculative decoding needs a
+# build with llama.cpp PR #31372 and a SPARK_DRAFT drafter, e.g. in spark.env:
+#   SPARK_BIN=./llama-dspark/build/bin/llama-server
+#   SPARK_DRAFT=drafters/dspark-Paretrix-Balanced.gguf
+#   SPARK_DRAFT_ARGS="--spec-draft-p-min 0.5 --spec-draft-n-max 4"   (best measured on a 4-core CPU)
+BIN=${SPARK_BIN:-./llama-b12921/llama-server}
+DRAFT=()
+[ -n "${SPARK_DRAFT:-}" ] && DRAFT=(-md "$SPARK_DRAFT" --spec-type draft-dspark --spec-draft-sampling greedy ${SPARK_DRAFT_ARGS:---spec-draft-p-min 0.5 --spec-draft-n-max 4})
 # Optional overrides used by bench/bench_config.sh (missing file = defaults)
 MODEL=$(cat spark-model 2>/dev/null || echo Spark-X2.6-4B-Q4_K_M.gguf)
 EXTRA=$(cat spark-extra-args 2>/dev/null)
-exec ./llama-b12921/llama-server -m "$MODEL" --host 127.0.0.1 --port "$PORT" \
+exec "$BIN" -m "$MODEL" --host 127.0.0.1 --port "$PORT" "${DRAFT[@]}" \
   -c "$CTX" -t "$THREADS" -tb "$BATCH_THREADS" -fa on -np 1 \
   --jinja --chat-template-file "$PWD/spark-chat-template.jinja" --reasoning-format deepseek \
   --mcp-servers-config "$PWD/mcp-servers.json" --ui-config-file "$PWD/ui-config.json" $EXTRA

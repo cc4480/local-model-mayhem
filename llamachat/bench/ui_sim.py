@@ -14,9 +14,15 @@ def req(path, body=None):
 
 # --no-system: send no system message, like a browser whose saved settings have none
 # (the primer then has to come from the server's chat template).
-no_system = sys.argv[1] == "--no-system"
-question = sys.argv[2] if no_system else sys.argv[1]
-system = None if no_system else req("/props")["ui_settings"].get("systemMessage")
+# --system-file PATH: send that file as the system message (e.g. the primer, for a model
+# whose chat template does not carry it).
+if sys.argv[1] == "--no-system":
+    system, question = None, sys.argv[2]
+elif sys.argv[1] == "--system-file":
+    system, question = open(sys.argv[2]).read(), sys.argv[3]
+else:
+    question = sys.argv[1]
+    system = req("/props").get("ui_settings", {}).get("systemMessage")
 tools = [t["definition"] for t in req("/tools")]
 msgs = ([{"role": "system", "content": system}] if system else []) + [{"role": "user", "content": question}]
 print("tools offered:", [t["function"]["name"] for t in tools])
