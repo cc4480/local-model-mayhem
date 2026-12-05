@@ -12,7 +12,10 @@
         "CODEMODE_CATALOG": "/home/YOU/spark-test/codemode-run/catalog.json",
         "CODEMODE_TRACE": "/home/YOU/spark-test/codemode-run/calls.jsonl",
         "CODEMODE_STATUS_FILE": "/home/YOU/spark-test/codemode-run/status.json",
-        "CODEMODE_MAX_RESULT_CHARS": "65536"
+        "CODEMODE_MAX_RESULT_CHARS": "65536",
+        "CODEMODE_SCOPE": "off",
+        "CODEMODE_EXEC_TIMEOUT_MS": "600000",
+        "CODEMODE_CALL_TIMEOUT_MS": "600000"
       }
     }
   }

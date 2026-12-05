@@ -21,9 +21,10 @@ Two machines have run it:
 |---|---|---|
 | Hardware | i5-7600, 4 cores, 15 GB RAM | Xeon, 6 cores / 12 vCPUs, 70 GB RAM |
 | Desktop | KDE Plasma (Wayland) | XFCE over xrdp |
-| AlterEgo | **read-only** (default) | no-prompt (`ALTEREGO_DONTASK=1`) |
+| AlterEgo | **full access, no gates** (see below) | no-prompt (`ALTEREGO_DONTASK=1`) |
 | `spark.env` | port 8081, 32k context, `-t 3 -tb 3` | port 8080, 156k context, `-t 8 -tb 8` |
-| App note | `skills/cap-alterego.md` | `skills/editions/cap-alterego.xfce-vm-dontask.md` |
+| App note | `skills/cap-alterego.md` (full access) | `skills/editions/cap-alterego.xfce-vm-dontask.md` |
+| Web search | AlterEgo `web_search` → local SearXNG (`SEARXNG_URL`) | — |
 
 ## Files
 
@@ -37,7 +38,7 @@ Two machines have run it:
 | `codemode-expose.mjs` | Filters the gateway's tools for the client: only `execute` by default (`CODEMODE_EXPOSE`) |
 | `alterego-stdio.py` | stdio ↔ HTTP relay that attaches the bridge to codemode as a local upstream (standard library only) |
 | `codemode-primer.md` | What code mode is, the rules ("everything goes through execute"), and worked examples |
-| `skills/cap-alterego.md` | App note in the super-anything `cap-*` format for this machine; `skills/editions/` has the others |
+| `skills/cap-alterego.md` | App note in the super-anything `cap-*` format for this machine (full access); `skills/editions/` has the read-only and VM ones |
 | `build-template.py` | Bakes primer + app notes into the model's chat template (`spark-chat-template.jinja`) |
 | `llama_alterego.py`, `chat.sh` | Terminal chat, codemode by default (`--target real` / `mock` for raw bridge tools) |
 | `test_tools.py` | Plain tool-calling test with three local tools (weather, calculator, time) |
@@ -82,6 +83,23 @@ Two machines have run it:
 
 **Changing what the model knows:** edit `codemode-primer.md` or `skills/cap-alterego.md`, then run
 `build-template.py` and restart llama-server.
+
+## No gates: full access
+
+On the desktop every gate between the model and a tool call is off (`config/spark.env.example`):
+
+| Gate | Switch |
+|---|---|
+| AlterEgo approval prompts | `ALTEREGO_DONTASK=1` |
+| AlterEgo file tools limited to `$HOME` | `PC_BRIDGE_PROFILE_ROOT=/` |
+| AlterEgo `web_fetch` refusing private/loopback addresses | `PC_BRIDGE_FETCH_ANY=1`, a local 2-line patch in `alterego-pc-agent/seams/providers/windows/webfetch.py` (`_is_public_ip` returns True when it is set) |
+| codemode's per-call scope gate (engagements) | `CODEMODE_SCOPE=off`, a local 1-line patch at the top of `checkScope` in `codemode/scope.mjs` (return allow when it is set) |
+| codemode program / call time limit (60 s) | `CODEMODE_EXEC_TIMEOUT_MS` / `CODEMODE_CALL_TIMEOUT_MS` = 600000 |
+| Llama Chat agent rounds (my old default 10) | `ui-config.json` `agenticMaxTurns: 100` |
+
+Not gates, and kept: the bridge's bearer token (auth), and `codemode-expose.mjs`, which keeps
+`codemode_execute` the one tool (every AlterEgo tool is reachable inside it). Leave `ALTEREGO_DONTASK`
+and the switches out of `spark.env` for a read-only setup, and use `skills/editions/cap-alterego.kde-readonly.md`.
 
 ## Why it is wired this way
 
@@ -140,11 +158,9 @@ turn is reading. The next real step up is a GPU.
 
 ## Known limits
 
-- Read-only desktop: shell, file writes, input and window actions are denied by design; there is no
-  shell, so anything that needs a command (disk space, packages) cannot be answered there.
-- KDE Wayland: `screenshot` times out (Spectacle). XFCE: window, screenshot, clipboard and input
+- Mouse and keyboard tools need `ydotoold` (the `input` group plus a running daemon, which needs sudo once).
+- `screenshot` returns a large base64 PNG the model cannot see; the app note has it save files with Spectacle instead. XFCE: window, screenshot, clipboard and input
   tools need KDE; the VM app note teaches `xprop`, `xfce4-screenshooter` and `xdg-open` instead.
-- No mouse/keyboard control without the `input` group + `ydotoold` setup (needs sudo).
-- codemode's scope gate refuses web tools (`web_fetch`, `browser_*`, …) unless an engagement file allows them.
-- Llama Chat stops an agent run after `agenticMaxTurns` (10) rounds; raise it in Settings for long tasks.
+- Llama Chat stops an agent run after `agenticMaxTurns` rounds (100 here); a browser that saved its own value keeps it.
+- llama-server's own MCP call time limit is built in (not configurable in b12921).
 - With MCP tools enabled, llama-server only accepts same-origin browser requests: open its own port, not a proxy.

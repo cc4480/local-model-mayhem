@@ -6,8 +6,12 @@
 # ALTEREGO_DONTASK=1: don't-ask mode. Every tool runs with NO approval, including shell,
 # file writes/deletes, kill_process and power. Use it only on a dedicated test machine.
 #
+# SEARXNG_URL (e.g. http://127.0.0.1:8080): web_search uses that SearXNG instance.
 # AGENT_DIR: checkout of the private cc4480/alterego-pc-agent repo with a .venv (mcp>=2).
 # State (pairing token, event log) goes to $STATE_DIR/pc-mcp-bridge.
+# Machine settings (ALTEREGO_DONTASK, SEARXNG_URL, ...) from spark.env next to this script.
+SPARK_ENV="$(dirname "$(readlink -f "$0")")/spark.env"
+[ -f "$SPARK_ENV" ] && { set -a; . "$SPARK_ENV"; set +a; }
 AGENT_DIR=${AGENT_DIR:-$HOME/spark-test/alterego-pc-agent}
 STATE_DIR=${STATE_DIR:-$(dirname "$(readlink -f "$0")")/alterego-run-linux}
 cd "$AGENT_DIR" || exit 1

@@ -39,7 +39,7 @@ Consolidated codebase for a local, CPU-first LLM control panel and its React/Nod
 | 8080 | React app's llama.cpp engine |
 | 8090 | mcpn-proxy (MCP3 JSON-RPC) |
 | 8765 | AlterEgo PC bridge (loopback) |
-| 8767 | llamachat: AlterEgo Linux bridge behind codemode (loopback; read-only by default) |
+| 8767 | llamachat: AlterEgo Linux bridge behind codemode (loopback; full access on the desktop) |
 | 8081 | llamachat: llama-server + Llama Chat on the desktop (8080 is SearXNG there) |
 | 8880 | Example Flask Serve manager service |
 

@@ -1,4 +1,4 @@
 {
-  "agenticMaxTurns": 10,
+  "agenticMaxTurns": 100,
   "showToolCallInProgress": true
 }

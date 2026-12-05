@@ -20,5 +20,8 @@ stop_port() {  # stop the process listening on 127.0.0.1:$1 if its command line 
 }
 
 stop_port "$PORT" llama-server
+# llama-server's codemode gateway does not always exit with it; stop this install's copies.
+pkill -f "$PWD/codemode-expose.mjs" 2>/dev/null
+pkill -f "$PWD/codemode/server.js" 2>/dev/null
 stop_port 8767 "server.py"
 notify "Stopped"
