@@ -29,6 +29,8 @@ Two machines have run it:
 
 | File | What |
 |---|---|
+| `start-llamachat.sh` / `stop-llamachat.sh` | One-click start (bridge, then llama-server + codemode, then opens Llama Chat) and stop |
+| `install-launcher.sh` | Adds a **llamachat** start button to the app menu and the desktop (right-click: Stop llamachat) |
 | `run-spark.sh` | llama-server with `-fa on -np 1`, the primer template, codemode and the UI defaults; port, context and threads from `spark.env` |
 | `run-alterego-linux.sh` | AlterEgo bridge on 127.0.0.1:8767. **Read-only by default**; `ALTEREGO_DONTASK=1` allows every tool with no prompts (test machines only) |
 | `run-alterego-mock.sh` | AlterEgo bridge with the in-memory mock provider (:8766) |
@@ -71,8 +73,9 @@ Two machines have run it:
 5. Primer template: start the model once with its own template
    (`./llama-b12921/llama-server -m Spark-X2.6-4B-Q4_K_M.gguf --jinja --port $SPARK_PORT &`), run
    `LLAMA_BASE=http://127.0.0.1:$SPARK_PORT alterego-pc-agent/.venv/bin/python build-template.py`, stop that server.
-6. Start: `./run-spark.sh` (or copy `systemd/*.service` to `~/.config/systemd/user/` and
-   `systemctl --user enable --now spark-alterego spark-llama`).
+6. Start button: `./install-launcher.sh` adds **llamachat** to the app menu and the desktop. Clicking it
+   runs `start-llamachat.sh` (bridge, llama-server + codemode, waits until ready, opens the browser);
+   right-click → **Stop llamachat** stops both. Or start at login with the `systemd/` units instead.
 7. Open **http://127.0.0.1:$SPARK_PORT**. Turn thinking off with the lightbulb button. In the
    **+ → Tools** menu, switch off Llama Chat's built-in browser tools so `codemode_execute` is the
    only tool (the server cannot turn those off; the choice is saved in the browser).
