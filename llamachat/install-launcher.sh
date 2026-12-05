@@ -22,7 +22,7 @@ Actions=check;stop;
 
 [Desktop Action check]
 Name=Check llamachat
-Exec=$HERE/doctor.sh ; echo ; read -r -p "Press Enter to close" _
+Exec=$HERE/check-llamachat.sh
 Terminal=true
 
 [Desktop Action stop]
@@ -30,6 +30,7 @@ Name=Stop llamachat
 Exec=$HERE/stop-llamachat.sh
 EOF
 chmod +x "$HERE/doctor.sh" 2>/dev/null
+chmod +x "$HERE/check-llamachat.sh" 2>/dev/null
 chmod +x "$APPS/llamachat.desktop"
 if [ -d "$DESKTOP_DIR" ]; then
   cp "$APPS/llamachat.desktop" "$DESKTOP_DIR/llamachat.desktop"

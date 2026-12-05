@@ -130,8 +130,12 @@ if [ "$DEEP" = 1 ]; then
   echo "  asking the model something that needs an AlterEgo tool (this takes minutes)..."
   out=$(./chat.sh -p "Use a tool to find how many seconds this computer has been up, then answer in one line." 2>&1)
   printf "%s\n" "$out" | tail -12 | sed "s/^/    /"
-  if printf "%s" "$out" | grep -q "^  tool "; then
-    pass "the model called a tool through codemode and got a result back"
+  if printf "%s" "$out" | grep -q "🔧"; then
+    if printf "%s" "$out" | grep -q "alterego\."; then
+      pass "the model ran a codemode program that called an AlterEgo tool and got the result back"
+    else
+      soft "the model called codemode_execute, but the program did not reach an AlterEgo tool"
+    fi
   else
     bad "no tool call came back: see the transcript above and server.log"
   fi
