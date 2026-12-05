@@ -1,0 +1,12 @@
+[Unit]
+Description=AlterEgo bridge (linux provider, no-prompt) on 127.0.0.1:8767
+
+[Service]
+ExecStart=%h/spark-test/run-alterego-linux.sh
+Restart=on-failure
+RestartSec=5
+StandardOutput=append:%h/spark-test/alterego-run-linux/server.log
+StandardError=append:%h/spark-test/alterego-run-linux/server.log
+
+[Install]
+WantedBy=default.target
