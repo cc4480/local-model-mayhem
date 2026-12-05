@@ -25,7 +25,9 @@ from mcp.client.streamable_http import streamable_http_client
 from mcp.shared._httpx_utils import create_mcp_http_client
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-LLAMA_URL = os.environ.get("LLAMA_URL", "http://127.0.0.1:8080/v1/chat/completions")
+sys.path.insert(0, HERE)
+import sparkenv  # noqa: E402  (SPARK_PORT from spark.env; 8080 is SearXNG on the desktop)
+LLAMA_URL = os.environ.get("LLAMA_URL", sparkenv.base() + "/v1/chat/completions")
 # --target real: linux-provider bridge acting on this machine (run-alterego-linux.sh)
 # --target mock: in-memory mock bridge, touches nothing real (run-alterego-mock.sh)
 TARGETS = {

@@ -1,11 +1,15 @@
-"""Measure prompt-read latency on 127.0.0.1:8080: a first turn, then a short follow-up
+"""Measure prompt-read latency on 127.0.0.1:$SPARK_PORT (spark.env; 8081 on the desktop):
+a first turn, then a short follow-up
 that only adds a few new tokens (the case that used to take ~4 s)."""
-import json, os, urllib.request
+import json, os, sys, urllib.request
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import sparkenv  # noqa: E402
 
 
 def chat(msgs):
     r = urllib.request.Request(
-        os.environ.get("LLAMA_BASE", "http://127.0.0.1:8080") + "/v1/chat/completions", headers={"Content-Type": "application/json"},
+        os.environ.get("LLAMA_BASE", sparkenv.base()) + "/v1/chat/completions", headers={"Content-Type": "application/json"},
         data=json.dumps({"messages": msgs, "max_tokens": 60,
                          "chat_template_kwargs": {"enable_thinking": False}}).encode())
     return json.load(urllib.request.urlopen(r, timeout=300))

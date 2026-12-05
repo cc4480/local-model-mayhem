@@ -1,9 +1,13 @@
-"""Replay what Llama Chat does on 127.0.0.1:8080: system message from the server's
+"""Replay what Llama Chat does on 127.0.0.1:$SPARK_PORT (spark.env; 8081 on the desktop):
+system message from the server's
 ui-config, tools from GET /tools, model turns via /v1/chat/completions (thinking off),
 tool calls via POST /tools. Usage: python3 ui_sim.py "question" """
 import json, os, sys, time, urllib.request
 
-B = os.environ.get("LLAMA_BASE", "http://127.0.0.1:8080")
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import sparkenv  # noqa: E402
+
+B = os.environ.get("LLAMA_BASE", sparkenv.base())
 
 
 def req(path, body=None):

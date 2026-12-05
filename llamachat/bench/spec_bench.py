@@ -1,4 +1,5 @@
-"""Repeatable tool-calling speed benchmark for llama-server on 127.0.0.1:8080.
+"""Repeatable tool-calling speed benchmark for llama-server on 127.0.0.1:$SPARK_PORT
+(spark.env; 8081 on the desktop).
 
 Runs fixed questions through the same agent loop Llama Chat uses (tools from GET /tools,
 tool calls via POST /tools, no client system message: the primer comes from the chat
@@ -7,7 +8,10 @@ the speed differs. Usage: python3 spec_bench.py LABEL
 """
 import json, os, sys, time, urllib.request
 
-B = os.environ.get("LLAMA_BASE", "http://127.0.0.1:8080")
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import sparkenv  # noqa: E402
+
+B = os.environ.get("LLAMA_BASE", sparkenv.base())
 QUESTIONS = [
     "What is the date and time right now?",
     "How much free disk space is there, and what OS is this?",

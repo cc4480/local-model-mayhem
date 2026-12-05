@@ -15,25 +15,11 @@ Usage:
 """
 import argparse, ast, datetime, json, operator, os, sys, time, urllib.request
 
-def _spark_port():
-    """SPARK_PORT from the environment, else from spark.env next to this script, else 8080.
-    On the desktop 8080 belongs to SearXNG, so defaulting blindly would hit the wrong server."""
-    port = os.environ.get("SPARK_PORT")
-    if port:
-        return port
-    env = os.path.join(os.path.dirname(os.path.abspath(__file__)), "spark.env")
-    try:
-        with open(env) as f:
-            for line in f:
-                line = line.split("#", 1)[0].strip()
-                if line.startswith("SPARK_PORT="):
-                    return line.split("=", 1)[1].strip().strip("'\"")
-    except OSError:
-        pass
-    return "8080"
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import sparkenv  # noqa: E402
 
 # Override with LLAMA_URL=http://127.0.0.1:<port>/v1/chat/completions on another machine.
-URL = os.environ.get("LLAMA_URL", f"http://127.0.0.1:{_spark_port()}/v1/chat/completions")
+URL = os.environ.get("LLAMA_URL", sparkenv.base() + "/v1/chat/completions")
 
 # ---------------------------------------------------------------- tools ----
 TOOLS = [

@@ -6,7 +6,10 @@ so every configuration writes the same text and only the speed differs.
 """
 import json, os, sys, urllib.request
 
-B = os.environ.get("LLAMA_BASE", "http://127.0.0.1:8089")
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import sparkenv  # noqa: E402
+
+B = os.environ.get("LLAMA_BASE", sparkenv.base())
 PROMPTS = {
     "prose": "Explain in about 120 words why the sky is blue.",
     "code": "Write a Python function that checks whether a string is a palindrome, with a docstring and two examples.",

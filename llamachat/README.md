@@ -32,7 +32,7 @@ Two machines have run it:
 |---|---|
 | `start-llamachat.sh` / `stop-llamachat.sh` | One-click start (bridge, then llama-server + codemode, then opens Llama Chat) and stop |
 | `doctor.sh` | Health check for every part (settings, files, bridge, model server, primer in the template, codemode catalog, SearXNG, desktop button, disk). `--deep` also sends one question through codemode → AlterEgo |
-| `install-launcher.sh` | Adds a **llamachat** start button to the app menu and the desktop (right-click: Stop llamachat) |
+| `install-launcher.sh`, `check-llamachat.sh` | Adds a **llamachat** start button to the app menu and the desktop (right-click: Check llamachat, Stop llamachat) |
 | `run-spark.sh` | llama-server with `-fa on -np 1`, the primer template, codemode and the UI defaults; port, context, threads, llama.cpp build (`SPARK_BIN`) and DSpark drafter (`SPARK_DRAFT`) from `spark.env` |
 | `run-alterego-linux.sh` | AlterEgo bridge on 127.0.0.1:8767. **Read-only by default**; `ALTEREGO_DONTASK=1` allows every tool with no prompts (test machines only) |
 | `run-alterego-mock.sh` | AlterEgo bridge with the in-memory mock provider (:8766) |
@@ -43,6 +43,7 @@ Two machines have run it:
 | `build-template.py` | Bakes primer + app notes into the model's chat template (`spark-chat-template.jinja`) |
 | `llama_alterego.py`, `chat.sh` | Terminal chat, codemode by default (`--target real` / `mock` for raw bridge tools) |
 | `test_tools.py` | Plain tool-calling test with three local tools (weather, calculator, time) |
+| `sparkenv.py` | The one place that reads `spark.env` for the Python tools: the port (`SPARK_PORT`; 8080 is SearXNG on the desktop) and any other setting |
 | `config/` | Examples: `spark.env`, `mcp-servers.json`, codemode `upstreams.json`, `ui-config.json` |
 | `systemd/` | User services that start the bridge and llama-server at login and restart them on crashes |
 | `bench/` | Repeatable benchmarks: `spec_bench.py`, `bench_config.sh`, `ui_sim.py`, `read_speed.py`, `dspark_bench.py` (speculative decoding) |
