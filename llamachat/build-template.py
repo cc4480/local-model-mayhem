@@ -5,7 +5,8 @@ curl, anything) gets it as the default system prompt, whatever its own settings 
   primer  = codemode-primer.md + skills/cap-<server>.md   (edit these)
   output  = spark-chat-template.jinja                      (llama-server --chat-template-file)
 
-Run after editing the primer, then restart:  systemctl --user restart spark-llama
+Run after editing the primer, then restart llama-server:  ./stop-llamachat.sh && ./start-llamachat.sh
+(or: systemctl --user restart spark-llama, if the user service is installed)
 """
 import json, os, re, sys, urllib.request
 

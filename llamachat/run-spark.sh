@@ -24,6 +24,12 @@ DRAFT=()
 # Optional overrides used by bench/bench_config.sh (missing file = defaults)
 MODEL=$(cat spark-model 2>/dev/null || echo Spark-X2.6-4B-Q4_K_M.gguf)
 EXTRA=$(cat spark-extra-args 2>/dev/null)
+# Fail with a readable message instead of a llama.cpp "failed to load model" wall.
+[ -f "$MODEL" ] || { echo "run-spark.sh: model file not found: $PWD/$MODEL (see spark-model, or the model names in the README)" >&2; exit 1; }
+[ -x "$BIN" ] || { echo "run-spark.sh: llama-server not found or not executable: $BIN (set SPARK_BIN in spark.env)" >&2; exit 1; }
+if [ -n "${SPARK_DRAFT:-}" ] && [ ! -f "$SPARK_DRAFT" ]; then
+  echo "run-spark.sh: DSpark drafter not found: $SPARK_DRAFT (set SPARK_DRAFT in spark.env, or leave it unset)" >&2; exit 1
+fi
 exec "$BIN" -m "$MODEL" --host 127.0.0.1 --port "$PORT" "${DRAFT[@]}" \
   -c "$CTX" -t "$THREADS" -tb "$BATCH_THREADS" -fa on -np 1 \
   --jinja --chat-template-file "$PWD/spark-chat-template.jinja" --reasoning-format deepseek \

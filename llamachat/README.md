@@ -31,6 +31,7 @@ Two machines have run it:
 | File | What |
 |---|---|
 | `start-llamachat.sh` / `stop-llamachat.sh` | One-click start (bridge, then llama-server + codemode, then opens Llama Chat) and stop |
+| `doctor.sh` | Health check for every part (settings, files, bridge, model server, primer in the template, codemode catalog, SearXNG, desktop button, disk). `--deep` also sends one question through codemode → AlterEgo |
 | `install-launcher.sh` | Adds a **llamachat** start button to the app menu and the desktop (right-click: Stop llamachat) |
 | `run-spark.sh` | llama-server with `-fa on -np 1`, the primer template, codemode and the UI defaults; port, context, threads, llama.cpp build (`SPARK_BIN`) and DSpark drafter (`SPARK_DRAFT`) from `spark.env` |
 | `run-alterego-linux.sh` | AlterEgo bridge on 127.0.0.1:8767. **Read-only by default**; `ALTEREGO_DONTASK=1` allows every tool with no prompts (test machines only) |
@@ -76,10 +77,16 @@ Two machines have run it:
    `LLAMA_BASE=http://127.0.0.1:$SPARK_PORT alterego-pc-agent/.venv/bin/python build-template.py`, stop that server.
 6. Start button: `./install-launcher.sh` adds **llamachat** to the app menu and the desktop. Clicking it
    runs `start-llamachat.sh` (bridge, llama-server + codemode, waits until ready, opens the browser);
-   right-click → **Stop llamachat** stops both. Or start at login with the `systemd/` units instead.
+   right-click → **Check llamachat** runs `doctor.sh` in a terminal, → **Stop llamachat** stops both.
+   Or start at login with the `systemd/` units instead.
 7. Open **http://127.0.0.1:$SPARK_PORT**. Turn thinking off with the lightbulb button. In the
    **+ → Tools** menu, switch off Llama Chat's built-in browser tools so `codemode_execute` is the
    only tool (the server cannot turn those off; the choice is saved in the browser).
+
+   **If anything looks wrong, run `./doctor.sh`** (or right-click the button → Check llamachat).
+   It prints PASS/WARN/FAIL per part and names the file to look at, e.g. `server.log` or
+   `alterego-run-linux/server.log`. `./doctor.sh --deep` adds one question that has to travel the
+   whole path: model → codemode → AlterEgo tool → answer (minutes on the 4-core desktop).
 
 **Changing what the model knows:** edit `codemode-primer.md` or `skills/cap-alterego.md`, then run
 `build-template.py` and restart llama-server.
@@ -159,7 +166,9 @@ turn is reading. Writing is limited by memory bandwidth (dual-channel DDR4-2400 
 
 **Other model tried on the desktop:** Nanbeige4.2-3B (looped, 22 layers × 2) Q4_K_M writes at
 2.9 tok/s (Spark: 6.6, both at 2048 tokens of context, `-t 3`) and took 1,498 s for the five
-tool tests below against Spark's 500 s. Spark stays.
+tool tests below against Spark's 500 s. Spark stays. The Nanbeige model, its side-by-side script
+leg and its logs have been deleted from the desktop folder; fetch it from Hugging Face to repeat
+that comparison.
 
 ## DSpark speculative decoding (desktop)
 

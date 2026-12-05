@@ -10,11 +10,16 @@
 # AGENT_DIR: checkout of the private cc4480/alterego-pc-agent repo with a .venv (mcp>=2).
 # State (pairing token, event log) goes to $STATE_DIR/pc-mcp-bridge.
 # Machine settings (ALTEREGO_DONTASK, SEARXNG_URL, ...) from spark.env next to this script.
-SPARK_ENV="$(dirname "$(readlink -f "$0")")/spark.env"
+HERE=$(dirname "$(readlink -f "$0")")
+SPARK_ENV="$HERE/spark.env"
 [ -f "$SPARK_ENV" ] && { set -a; . "$SPARK_ENV"; set +a; }
-AGENT_DIR=${AGENT_DIR:-$HOME/spark-test/alterego-pc-agent}
-STATE_DIR=${STATE_DIR:-$(dirname "$(readlink -f "$0")")/alterego-run-linux}
-cd "$AGENT_DIR" || exit 1
+# Default to the checkout next to this script, not to $HOME: the same folder then works
+# from a desktop launcher, an SSH shell or a service whose HOME points somewhere else.
+AGENT_DIR=${AGENT_DIR:-$HERE/alterego-pc-agent}
+STATE_DIR=${STATE_DIR:-$HERE/alterego-run-linux}
+[ -x "$AGENT_DIR/.venv/bin/python" ] || {
+  echo "run-alterego-linux.sh: no AlterEgo checkout with a .venv at $AGENT_DIR (set AGENT_DIR)" >&2; exit 1; }
+cd "$AGENT_DIR" || { echo "run-alterego-linux.sh: cannot enter $AGENT_DIR" >&2; exit 1; }
 # Borrow the desktop session's env (XFCE over xrdp, or KDE Plasma) so window and screen
 # tools can see it, also when started from systemd or SSH.
 pid=

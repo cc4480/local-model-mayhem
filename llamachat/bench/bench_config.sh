@@ -13,7 +13,14 @@ export LLAMA_BASE="http://127.0.0.1:${SPARK_PORT:-8080}"
 label=$1; extra=$2; model=${3:-}
 if [ -n "$extra" ]; then printf '%s' "$extra" > spark-extra-args; else rm -f spark-extra-args; fi
 if [ -n "$model" ]; then printf '%s' "$model" > spark-model; else rm -f spark-model; fi
-systemctl --user restart spark-llama.service
+# Restart whichever way this machine runs llama-server: the user service if it is
+# installed, otherwise the same start/stop scripts the desktop button uses.
+if systemctl --user cat spark-llama.service >/dev/null 2>&1; then
+  systemctl --user restart spark-llama.service
+else
+  ./stop-llamachat.sh >/dev/null 2>&1
+  LLAMACHAT_NO_BROWSER=1 ./start-llamachat.sh >/dev/null 2>&1
+fi
 sleep 4; for i in $(seq 1 90); do curl -s -m 2 $LLAMA_BASE/health 2>/dev/null | grep -q '"ok"' && break; sleep 2; done
 curl -s -m 2 $LLAMA_BASE/health | grep -q '"ok"' || { echo "[$label] server failed to start"; exit 1; }
 python3 "$HERE/spec_bench.py" "$label"
