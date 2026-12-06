@@ -23,7 +23,9 @@ DRAFT=()
 [ -n "${SPARK_DRAFT:-}" ] && DRAFT=(-md "$SPARK_DRAFT" --spec-type draft-dspark --spec-draft-sampling greedy ${SPARK_DRAFT_ARGS:---spec-draft-p-min 0.5 --spec-draft-n-max 4})
 # Optional overrides used by bench/bench_config.sh (missing file = defaults)
 MODEL=$(cat spark-model 2>/dev/null || echo Spark-X2.6-4B-Q4_K_M.gguf)
-EXTRA=$(cat spark-extra-args 2>/dev/null)
+# Extra llama-server flags: spark.env SPARK_EXTRA_ARGS (e.g. "-nr") wins over spark-extra-args,
+# which stays as the bench/config override file.
+EXTRA=${SPARK_EXTRA_ARGS:-$(cat spark-extra-args 2>/dev/null)}
 # Fail with a readable message instead of a llama.cpp "failed to load model" wall.
 [ -f "$MODEL" ] || { echo "run-spark.sh: model file not found: $PWD/$MODEL (see spark-model, or the model names in the README)" >&2; exit 1; }
 [ -x "$BIN" ] || { echo "run-spark.sh: llama-server not found or not executable: $BIN (set SPARK_BIN in spark.env)" >&2; exit 1; }

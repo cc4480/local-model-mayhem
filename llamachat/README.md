@@ -230,6 +230,56 @@ Code, JSON and codemode programs (what tool calls are made of) get +27–37%. Fr
 Without the long-answer outlier: 369 s → 219 s (−41%). Per-turn writing speed 6.4–9.4 tok/s
 against 5.3–6.1 before.
 
+## More tokens per second (4-core desktop, measured 2026-12-05)
+
+Where a turn goes, timed through the server with the real template baked in: a fresh question is
+**~2.7k tokens of prompt** (1,337 primer + app note, ~150 tool schema, the rest question and
+history) read at **~25 tok/s**, so **~108 s before the first token**, then ~130 tokens written at
+3.5-9 tok/s. Prompt reading is 75-85% of the wait on this machine, so prompt length is the first
+thing to attack, not writing speed.
+
+| Knob (llama-bench and server A/B on the i5-7600) | Reading tok/s | Result |
+|---|---|---|
+| `-t 3` (shipped) | 26.1 | baseline |
+| `-t 4`, desktop busy | 17.6 | **-33%**: nothing left for Chrome/KDE |
+| `-t 2` | 20.9 | slower |
+| `-t 4`, desktop idle (earlier build) | 42.7 | +25% over `-t 3` (34.0) |
+| `-fa on` vs `off` | 25.9 / 25.9 | keep on (writing 5.9 vs 5.5) |
+| `-ctk q8_0 -ctv q8_0` | **13.9** | **-45%**: quantised KV leaves the tiled FA path. Never. |
+| `-ub 128 -b 512` | 25.4 | no change |
+| `-tb 4` with `-t 3` | inside noise | not adopted |
+| `-lm mlock` / `none` / `mmap` | 28.8 / 27.4 / 27.5 | no change (memlock is capped at 8 MB here) |
+| `-nr` (skip repack kernels) | 27.5 (25.4 without) | same speed, **RSS 6750 -> 5313 MB**: shipped |
+
+Two facts behind those numbers: the model plus 32k f16 KV plus the repack copies costs **6.75 GB**
+of RAM on a 15 GB desktop (5.3 GB with `-nr`), and the install lives on a 7200 RPM HDD that the
+desktop keeps ~3 GB swapped out. When RAM runs short, model pages are evicted and generation
+drops instead of merely waiting, which is why `-nr` is on even though it changes no tok/s.
+
+**Free wins, in order**
+
+1. Shorten the prompt: every 500 tokens of primer or history is ~20 s on a fresh turn.
+2. Keep the desktop light while chatting: Chrome plus the Electron apps measured **3.5-3.8 tok/s**
+   writing against **8.4-9.2** on an idle desktop.
+3. Stay at 3 threads; with everything closed, 4 threads read 42.7 vs 34.0 tok/s, so 4 is the
+   setting for a quiet machine only.
+4. Sweep `--spec-draft-p-min 0.3` and `--spec-draft-n-max 3` for DSpark (upstream reports ~+10%
+   for a lower p-min on a related drafter; untested here).
+
+**Past the CPU wall**
+
+- The AVX2 kernels in this build are the end of the software road: PR #31372's head `6474b0b` is
+  still current, and nothing merged since touches AVX2 GEMV/GEMM.
+- A smaller model moves both numbers: LFM2.5-1.2B Q4_0 (0.7 GB) or Granite-4.1-3B Q4_0 (2.0 GB,
+  the best published tool-calling at this size). Neither has been tried with this primer yet.
+- A GPU is the 10x step. This box is a Dell OptiPlex 7050 (chassis type 3, SFF-class, 240 W PSU),
+  so the fit is a **low-profile 75 W card** such as the RTX 3050 6 GB: ~9x writing and ~80x
+  reading, i.e. a turn in seconds instead of two minutes. A mini-tower with a larger PSU could
+  take an RTX 3060 12 GB instead.
+- Not worth it here: the HD 630 iGPU (slower than the CPU), an i7-7700K (hyperthreading costs
+  more than the extra clock on this workload), faster RAM (the Q270 chipset tops out at
+  DDR4-2400), more RAM (only stops the swapping, adds no bandwidth).
+
 ## Known limits
 
 - Mouse and keyboard tools need `ydotoold` (the `input` group plus a running daemon, which needs sudo once).
