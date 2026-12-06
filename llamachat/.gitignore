@@ -24,3 +24,6 @@ alterego-pc-agent/
 codemode-run/
 alterego-run*/
 bench/results/
+slots/
+.pytest_cache/
+*.log.1

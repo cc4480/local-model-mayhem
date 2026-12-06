@@ -46,7 +46,13 @@ Two machines have run it:
 | `test_tools.py` | Plain tool-calling test with three local tools (weather, calculator, time) |
 | `sparkenv.py` | The one place that reads `spark.env` for the Python tools: the port (`SPARK_PORT`; 8080 is SearXNG on the desktop) and any other setting |
 | `config/` | Examples: `spark.env`, `mcp-servers.json`, codemode `upstreams.json`, `ui-config.json` |
-| `systemd/` | User services that start the bridge and llama-server at login and restart them on crashes |
+| `preflight.sh` | Validates `spark.env`, the model, the build, the generated template and the JSON configs before anything starts (`--quiet` for the scripts) |
+| `status.sh` | One screen: model, context, RSS, gateway tools, primer cache, logs, disk. `--json` for monitors; exit code 0 healthy, 1 down, 2 degraded |
+| `upgrade.sh` / `uninstall.sh` | Move an install to the repository's code (keeping `spark.env`, the models and `slots/`) / undo the launcher |
+| `Makefile`, `tests/`, `.github/workflows/ci.yml` | `make check`, `make test`: the exposure proxy, the slot cache and the settings, with no model and no bridge needed |
+| `SECURITY.md`, `CHANGELOG.md`, `VERSION` | The threat model and its rules, what changed when, and the version `status.sh` prints |
+| `systemd/` | Hardened user services that start the bridge and llama-server at login and restart them (`systemd/README.md`) |
+| `logrotate/llamachat` | Log rotation for installs that run under systemd |
 | `bench/` | Repeatable benchmarks: `spec_bench.py`, `bench_config.sh`, `ui_sim.py`, `read_speed.py`, `dspark_bench.py` (speculative decoding) |
 
 ## External dependencies (not bundled)
@@ -393,6 +399,48 @@ three questions (including "are you browser-only?") all go to `execute` and answ
 `alterego.system_info`. Leaving `--agent` off keeps the surface at two tools; do not turn it on
 just to fix `get_info`.
 
+## Running it like a product
+
+The app started as a one-click toy. These are the pieces that make it something you can leave
+running, hand to another machine, or fix at 2 a.m.
+
+```bash
+make                 # what the Makefile can do
+make check           # bash/node/python syntax + every JSON config, no server
+make test            # unit tests: exposure proxy, slot cache, spark.env (no model needed)
+make preflight       # is this folder ready to start? settings, model, template
+make status          # what the running install is doing (status.sh --json for monitors)
+make doctor          # full health report; doctor.sh --deep adds a tool round trip
+make upgrade         # pull, copy, rebuild the template, refresh the cache, restart
+```
+
+| Concern | What covers it |
+|---|---|
+| Bad settings, missing model or template | `preflight.sh` fails in one readable line before llama.cpp starts; both start scripts run it first |
+| Is it up? How much memory? Which tools? | `status.sh` (and `--json`) with a verdict exit code for cron or a monitor |
+| Token counters | `--metrics` is on; `status.sh` reads generated/prefill/request counts from `/metrics` |
+| Crash recovery | `systemd/spark-*.service`: `Restart=always`, start limits, `ExecStartPre` preflight, sandboxed |
+| Unbounded logs | `start-llamachat.sh` rotates at 8 MB; `logrotate/llamachat` for service installs |
+| Regression on the tool surface | `tests/proxy.test.mjs` runs the real `codemode-expose.mjs` against a fake gateway; CI runs `make check test` |
+| Upgrading | `upgrade.sh` copies only tracked files, so `spark.env`, models, builds and `slots/` survive |
+| Removing it | `uninstall.sh` (`--purge` also drops the slot cache and logs) |
+| Security posture | `SECURITY.md`: loopback only, no auth on the model port, what `ALTEREGO_DONTASK` really grants |
+
+### What is deliberately still missing
+
+Not oversights — decisions that belong to the person running it:
+
+- **A license.** The repository has none, which is "all rights reserved" by default. Pick MIT
+  or Apache-2.0 and add `LICENSE` before calling it distributable.
+- **TLS and authentication.** The model port has none and is loopback-only on purpose. Serving
+  it to another machine means a reverse proxy with both, and changing the UI's same-origin
+  rule (llama-server rejects proxied browser requests when MCP tools are on).
+- **Model integrity checks.** Model and drafter files are referenced by name, not by hash. Add
+  `sha256sum` values next to them if downloads become part of setup.
+- **Multi-user isolation.** One user, one bridge, one model. A second user means a second
+  install and a second port.
+- **Container/VM packaging.** The build is a local llama.cpp checkout plus a model file; there
+  is no image, and `--slot-save-path` wants a writable volume.
 ## Known limits
 
 - Mouse and keyboard tools need `ydotoold` (the `input` group plus a running daemon, which needs sudo once).

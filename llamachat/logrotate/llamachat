@@ -1,0 +1,23 @@
+# /etc/logrotate.d/llamachat
+#
+# Only needed when the app runs under systemd (the units append to these files forever).
+# start-llamachat.sh already keeps one previous generation of each log once it passes 8 MB,
+# so a desktop install does not need this file.
+#
+#   sudo cp logrotate/llamachat /etc/logrotate.d/llamachat
+#   sudo logrotate --debug /etc/logrotate.d/llamachat
+/home/*/spark-test/server.log
+/home/*/spark-test/warm-primer.log
+/home/*/spark-test/alterego-run-linux/server.log
+/home/*/spark-test/codemode-run/gateway.log
+/home/*/spark-test/doctor.log
+{
+    weekly
+    size 8M
+    rotate 4
+    missingok
+    notifempty
+    delaycompress
+    compress
+    copytruncate
+}

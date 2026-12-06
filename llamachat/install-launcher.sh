@@ -3,7 +3,7 @@
 # Click: start-llamachat.sh. Right-click: "Stop llamachat" (stop-llamachat.sh).
 # Run it from the folder that holds start-llamachat.sh (e.g. ~/spark-test).
 HERE=$(dirname "$(readlink -f "$0")")
-chmod +x "$HERE/start-llamachat.sh" "$HERE/stop-llamachat.sh"
+chmod +x "$HERE"/*.sh 2>/dev/null   # start/stop/doctor/check/preflight/status/upgrade/uninstall
 APPS="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 DESKTOP_DIR=$(xdg-user-dir DESKTOP 2>/dev/null || echo "$HOME/Desktop")
 mkdir -p "$APPS"

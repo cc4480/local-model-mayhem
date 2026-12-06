@@ -9,6 +9,16 @@ PORT=${SPARK_PORT:-8080}
 URL="http://127.0.0.1:$PORT"
 BRIDGE="http://127.0.0.1:8767/health"
 
+# Append logs are cheap but unbounded; keep one previous generation of each.
+rotate_logs() {
+  local f size
+  for f in server.log alterego-run-linux/server.log warm-primer.log codemode-run/gateway.log; do
+    [ -f "$f" ] || continue
+    size=$(stat -c %s "$f" 2>/dev/null || echo 0)
+    [ "$size" -gt 8388608 ] && mv -f "$f" "$f.1"
+  done
+}
+
 notify() {  # desktop notification + terminal line
   echo "llamachat: $1"
   if command -v notify-send >/dev/null; then notify-send -a llamachat -i internet-chat "llamachat" "$1"
@@ -17,6 +27,10 @@ notify() {  # desktop notification + terminal line
 bridge_up() { curl -s -m 2 "$BRIDGE" >/dev/null 2>&1; }
 model_up() { curl -s -m 2 "$URL/health" 2>/dev/null | grep -q '"ok"'; }
 pid_on_port() { ss -ltnp 2>/dev/null | grep "127.0.0.1:$1 " | grep -oE "pid=[0-9]+" | head -1 | cut -d= -f2; }
+
+# 0. Settings, model, template and JSON configs: stop here instead of half-starting.
+pre=$(./preflight.sh --quiet 2>&1) || { notify "$(echo "$pre" | head -2) (run ./preflight.sh)"; echo "$pre" >&2; exit 1; }
+rotate_logs
 
 # 1. AlterEgo bridge
 if ! bridge_up; then

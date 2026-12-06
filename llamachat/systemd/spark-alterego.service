@@ -1,14 +1,31 @@
+# The AlterEgo bridge: the half that touches the desktop, so it keeps more access than the
+# model unit. Read-only by default; a dedicated test machine can allow every tool with
+#   systemctl --user edit spark-alterego.service   # adds Environment=ALTEREGO_DONTASK=1
 [Unit]
-Description=AlterEgo bridge (linux provider) on 127.0.0.1:8767
+Description=llamachat: AlterEgo bridge (linux provider) on 127.0.0.1:8767
+Documentation=file://%h/spark-test/README.md
+StartLimitIntervalSec=300
+StartLimitBurst=3
 
 [Service]
-# Read-only by default. On a dedicated test machine only, allow every tool with no prompts:
-#Environment=ALTEREGO_DONTASK=1
+Type=simple
+WorkingDirectory=%h/spark-test
 ExecStart=%h/spark-test/run-alterego-linux.sh
-Restart=on-failure
+Restart=always
 RestartSec=5
+TimeoutStopSec=30
 StandardOutput=append:%h/spark-test/alterego-run-linux/server.log
 StandardError=append:%h/spark-test/alterego-run-linux/server.log
+
+# Light sandboxing only: window, clipboard, input and screenshot tools need the real home
+# directory and the session bus. If a tool stops working, drop ProtectHome first.
+NoNewPrivileges=yes
+ProtectSystem=full
+PrivateTmp=yes
+ReadWritePaths=%h/spark-test
+RestrictSUIDSGID=yes
+LockPersonality=yes
+UMask=0077
 
 [Install]
 WantedBy=default.target

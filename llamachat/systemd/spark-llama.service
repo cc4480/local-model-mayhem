@@ -1,14 +1,51 @@
+# llamachat under systemd --user.
+#
+#   mkdir -p ~/.config/systemd/user
+#   cp systemd/spark-*.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now spark-alterego.service spark-llama.service
+#   loginctl enable-linger $USER      # keep them running without a login session
+#
+# The paths below assume the install is ~/spark-test; change both units together.
 [Unit]
-Description=Spark-X2.6 llama-server + Llama Chat UI + codemode tools (port from spark.env)
-Wants=spark-alterego.service
-After=spark-alterego.service
+Description=llamachat: llama-server + Llama Chat UI + codemode tools
+Documentation=file://%h/spark-test/README.md
+Wants=network-online.target spark-alterego.service
+After=network-online.target spark-alterego.service
+# A broken setting must not become a restart loop.
+StartLimitIntervalSec=300
+StartLimitBurst=3
 
 [Service]
+Type=simple
+WorkingDirectory=%h/spark-test
+# The same validation start-llamachat.sh runs: a bad spark.env or missing model stops here.
+ExecStartPre=%h/spark-test/preflight.sh --quiet
 ExecStart=%h/spark-test/run-spark.sh
-Restart=on-failure
+Restart=always
 RestartSec=5
+TimeoutStopSec=30
+KillSignal=SIGINT
 StandardOutput=append:%h/spark-test/server.log
 StandardError=append:%h/spark-test/server.log
+
+# Sandboxing. node (the tool gateway) needs write and exec in a tmpfs, so PrivateTmp is on
+# while MemoryDenyWriteExecute stays off.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ProtectHome=read-only
+ReadWritePaths=%h/spark-test
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+UMask=0077
 
 [Install]
 WantedBy=default.target

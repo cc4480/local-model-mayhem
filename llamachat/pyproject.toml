@@ -1,0 +1,8 @@
+# Test and lint configuration only: llamachat is a folder of scripts, not an installable package.
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 120
+target-version = "py39"

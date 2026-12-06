@@ -29,13 +29,11 @@ mkdir -p slots
 # Extra llama-server flags: spark.env SPARK_EXTRA_ARGS (e.g. "-nr") wins over spark-extra-args,
 # which stays as the bench/config override file.
 EXTRA=${SPARK_EXTRA_ARGS:-$(cat spark-extra-args 2>/dev/null)}
-# Fail with a readable message instead of a llama.cpp "failed to load model" wall.
-[ -f "$MODEL" ] || { echo "run-spark.sh: model file not found: $PWD/$MODEL (see spark-model, or the model names in the README)" >&2; exit 1; }
-[ -x "$BIN" ] || { echo "run-spark.sh: llama-server not found or not executable: $BIN (set SPARK_BIN in spark.env)" >&2; exit 1; }
-if [ -n "${SPARK_DRAFT:-}" ] && [ ! -f "$SPARK_DRAFT" ]; then
-  echo "run-spark.sh: DSpark drafter not found: $SPARK_DRAFT (set SPARK_DRAFT in spark.env, or leave it unset)" >&2; exit 1
-fi
+# Everything that has to be true before llama.cpp starts: model, build, template, configs.
+# One readable report instead of a llama.cpp "failed to load model" wall.
+./preflight.sh --quiet || { echo "run-spark.sh: fix the problems above (./preflight.sh says which)" >&2; exit 1; }
 exec "$BIN" -m "$MODEL" --host 127.0.0.1 --port "$PORT" "${DRAFT[@]}" \
   -c "$CTX" -t "$THREADS" -tb "$BATCH_THREADS" -fa on -np 1 --slot-save-path "$PWD/slots" \
   --jinja --chat-template-file "$PWD/spark-chat-template.jinja" --reasoning-format deepseek \
-  --mcp-servers-config "$PWD/mcp-servers.json" --ui-config-file "$PWD/ui-config.json" $EXTRA
+  --mcp-servers-config "$PWD/mcp-servers.json" --ui-config-file "$PWD/ui-config.json" \
+  --metrics $EXTRA

@@ -1,0 +1,32 @@
+# Everything here runs without a model, a GPU or an AlterEgo bridge: syntax, config files,
+# the exposure proxy and the slot cache. The live round trip stays ./doctor.sh --deep.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: test dependencies
+        run: python -m pip install --quiet --upgrade pytest
+      - name: syntax and config files
+        run: make check PY=python NODE=node
+      - name: unit tests (proxy, slot cache, settings)
+        run: make test PY=python NODE=node
+      - name: shellcheck, advisory
+        continue-on-error: true
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq shellcheck
+          make shellcheck
