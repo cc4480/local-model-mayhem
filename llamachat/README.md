@@ -280,6 +280,50 @@ drops instead of merely waiting, which is why `-nr` is on even though it changes
   more than the extra clock on this workload), faster RAM (the Q270 chipset tops out at
   DDR4-2400), more RAM (only stops the swapping, adds no bandwidth).
 
+## Best settings on this machine (measured 2026-12-05)
+
+The wait is in the first prompt, not in the later ones. Measured on the live server:
+
+| Moment | Prompt tokens read | Wall time |
+|---|---|---|
+| first question after `start-llamachat.sh` | ~1,795 | ~61 s |
+| any later turn in that chat | 1 new token | ~3 s |
+| a brand-new chat (same primer) | ~18 new tokens | ~5.5 s |
+| one 4,000-character tool result | +2,060 | +75 s |
+
+llama-server keeps the KV cache of the prompt prefix, so the ~1,800-token system block
+(primer + app note + tool schema) is read once per server start and reused afterwards, even by a
+new conversation. Anything that edits that block (primer, chat template, tool list, thinking
+settings) throws the cache away and the next question costs the full minute again.
+
+### The configuration
+
+- `SPARK_THREADS=3` / `SPARK_BATCH_THREADS=3`: a fourth thread reads 33% slower while the
+  desktop is busy. With everything closed 4 threads win; 3 is the everyday setting.
+- `-fa on` (in `run-spark.sh`): same prefill, faster writing. Never `-ctk/-ctv q8_0` on CPU
+  (13.9 vs 25 tok/s).
+- `SPARK_EXTRA_ARGS="-nr"`: no speed change, RSS 6.75 -> 5.31 GB on a 15 GB box that swaps.
+- DSpark drafter at `--spec-draft-p-min 0.5 --spec-draft-n-max 4`; the draft block is 7 tokens,
+  so a larger n-max only adds verification work.
+- Model: `Spark-X2.6-4B-Q4_K_M-lean.gguf` (2.51 GiB, uniform 4.5 bpw) instead of the 3.30 GiB
+  original, which carried bf16 embeddings and q8_0 tensors. `llama-bench -t 3`: pp512 34.99
+  (+3%) and tg64 9.72 (+12%); `doctor.sh --deep` still passes end to end. The original file is
+  untouched: `echo Spark-X2.6-4B-Q4_K_M.gguf > spark-model` and restart to go back.
+- `CODEMODE_MAX_RESULT_CHARS=6000` in `mcp-servers.json`. Every tool result is new prompt text
+  at ~25-30 tok/s, so the old 65,536 cap could have cost ~10 minutes in a single turn.
+
+### Habits that keep it fast
+
+1. Start the app once and leave it running. Restarting costs the ~60 s primer read.
+2. Keep tool output small: the primer now tells the model to return the answer or ten short
+   items, and the codemode server truncates anything longer.
+3. One chat per task. History is re-read at 25-30 tok/s on the first turn of a new chat only,
+   but a huge history still has to fit and be summarised by the model.
+4. Do not edit the primer or switch thinking settings mid-chat; do it before a restart.
+5. With root rights, two system tweaks help on this box: `cpupower frequency-set -g performance`
+   (the governor ships as `powersave`) and `vm.swappiness=10` (the install lives on a 7200 RPM
+   HDD, so paging the model out hurts far more than dropping caches).
+
 ## Known limits
 
 - Mouse and keyboard tools need `ydotoold` (the `input` group plus a running daemon, which needs sudo once).

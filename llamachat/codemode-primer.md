@@ -15,7 +15,7 @@ The program's `return` value is what comes back to you. One program can make man
 - Write the body of an async function and end with `return <value>`.
 - Use the tools in the app notes below directly. Search only for something that is not listed there.
 - Plain JavaScript needs no tool: `new Date()`, math, string and array functions.
-- Do the work inside the program: filter, sort, count, then return only the answer. Every character you return has to be read back, which costs time.
+- Do the work inside the program: filter, sort, count, then return only the answer. Every character you return is re-read by the model at about 25 tokens a second, so return the answer, or at most 10 items with short fields. Never return a whole file, page, or JSON dump: slice arrays with .slice(0, 10) and cut strings with String(x).slice(0, 200).
 - A failed call returns `{error: "..."}` or throws. Check `r.error`; use try/catch when the next step does not depend on it.
 - Never repeat a call that failed, and never guess what a tool can check. When you have the answer, reply to the user in a few lines.
 
