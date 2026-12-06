@@ -23,6 +23,14 @@ Production-readiness pass: the app was correct but not operable.
   settings) plus `systemd/README.md`; `logrotate/llamachat` for service installs.
 - `SECURITY.md` (threat model, loopback rules) and `CHANGELOG.md`, `VERSION`.
 
+### Fixed
+
+- The primer slot cache only paid off for clients that send no system message (the web UI).
+  `llama_alterego.py` built its own copy of the primer, which differed from the baked template,
+  so every `chat.sh` request missed the cache and re-prefilled ~1,800 tokens (95 s instead of
+  ~6 s). It now relies on the template and sends no system message when the template exists:
+  `f_keep = 1.000` in `server.log`, and a follow-up turn prefills ~125 tokens in 4 s.
+
 ### Changed
 
 - Logs rotate at 8 MB from `start-llamachat.sh` (one previous generation) instead of growing

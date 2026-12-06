@@ -273,18 +273,26 @@ async def main():
             names = sorted(st.get("upstreams") or st.get("servers") or {})
             servers = ", ".join(f"{n} ({SERVER_BLURBS[n]})" if n in SERVER_BLURBS else n for n in names)
             print(f"  codemode: {st['catalog']['tools']} tools from {len(names)} server(s): {', '.join(names)}")
-            system = load_primer(args.home, st["catalog"]["tools"], ", ".join(names), names)
-            if system:
-                print(f"  primer: {len(system) // 4} tokens (codemode-primer*.md)")
+            baked = os.path.join(HERE, "spark-chat-template.jinja")
+            if os.path.exists(baked):
+                # The template already carries the primer (build-template.py baked it in) and
+                # llama-server prepends it. Sending a second copy from here would differ by a
+                # token and miss the primer slot cache, so send no system message at all.
+                system = None
+                print("  primer: from spark-chat-template.jinja, so the saved slot cache applies")
             else:
-                system = CODEMODE_SYSTEM.format(home=args.home, ntools=st["catalog"]["tools"],
-                                                nservers=len(names), servers=servers)
+                system = load_primer(args.home, st["catalog"]["tools"], ", ".join(names), names)
+                if system:
+                    print(f"  primer: {len(system) // 4} tokens (codemode-primer*.md)")
+                else:
+                    system = CODEMODE_SYSTEM.format(home=args.home, ntools=st["catalog"]["tools"],
+                                                    nservers=len(names), servers=servers)
         else:
             system = (
                 f"You can act on the user's computer through tools. The user's home folder is "
                 f"{args.home}; file tools only work inside it, so always use absolute paths "
                 f"under {args.home}. Call tools when they help; answer directly when they don't.")
-        messages = [{"role": "system", "content": system}]
+        messages = [{"role": "system", "content": system}] if system else []
         if args.prompt:
             print(f"\n\033[1myou:\033[0m {args.prompt}")
             messages.append({"role": "user", "content": args.prompt})
