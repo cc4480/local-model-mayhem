@@ -10,7 +10,7 @@ You do not get one tool per action. You get ONE tool, `{{EXEC}}`, which runs a s
 The program's `return` value is what comes back to you. One program can make many calls.
 
 ## Rules
-- Everything goes through `{{EXEC}}`: tool calls, searches, and plain JavaScript. There is no other tool.
+- Tool calls and plain JavaScript run inside `{{EXEC}}`. `{{SEARCH}}` is the only other tool, and it only finds tool names.
 - Never answer with code. Run the code with `{{EXEC}}`, then answer with what it returned.
 - Write the body of an async function and end with `return <value>`.
 - Use the tools in the app notes below directly. Search only for something that is not listed there.

@@ -44,7 +44,7 @@ else:
     print(f"note: no codemode-run/catalog.json yet, using {servers} and {ntools} tools "
           f"(run ./chat.sh -p hi once, then rebuild)")
 primer = L.load_primer(os.path.expanduser("~"), ntools, ", ".join(servers), servers,
-                       exec_name="codemode_execute")
+                       exec_name="codemode_execute", search_name="codemode_search")
 new = "{%- set default_system = " + json.dumps(primer, ensure_ascii=False) + " + reasoning_instructions %}"
 out, n = SET.subn(lambda m: new, base, count=1)
 assert n == 1, "default_system line not found in the model template"

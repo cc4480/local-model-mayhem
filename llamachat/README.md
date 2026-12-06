@@ -36,9 +36,9 @@ Two machines have run it:
 | `run-spark.sh` | llama-server with `-fa on -np 1`, the primer template, codemode and the UI defaults; port, context, threads, llama.cpp build (`SPARK_BIN`) and DSpark drafter (`SPARK_DRAFT`) from `spark.env` |
 | `run-alterego-linux.sh` | AlterEgo bridge on 127.0.0.1:8767. **Read-only by default**; `ALTEREGO_DONTASK=1` allows every tool with no prompts (test machines only) |
 | `run-alterego-mock.sh` | AlterEgo bridge with the in-memory mock provider (:8766) |
-| `codemode-expose.mjs` | Filters the gateway's tools for the client: only `execute` by default (`CODEMODE_EXPOSE`) |
+| `codemode-expose.mjs` | Filters the gateway's tools for the client: `execute` and `search` (`CODEMODE_EXPOSE`); every other gateway tool is hidden and calls to it are refused |
 | `alterego-stdio.py` | stdio ↔ HTTP relay that attaches the bridge to codemode as a local upstream (standard library only) |
-| `codemode-primer.md` | What code mode is, the rules ("everything goes through execute"), and worked examples |
+| `codemode-primer.md` | What code mode is, the two tools (`execute`, `search`), the rules, and worked examples |
 | `skills/cap-alterego.md` | App note in the super-anything `cap-*` format for this machine (full access); `skills/editions/` has the read-only and VM ones |
 | `build-template.py` | Bakes primer + app notes into the model's chat template (`spark-chat-template.jinja`) |
 | `llama_alterego.py`, `chat.sh` | Terminal chat, codemode by default (`--target real` / `mock` for raw bridge tools) |
@@ -323,6 +323,30 @@ settings) throws the cache away and the next question costs the full minute agai
 5. With root rights, two system tweaks help on this box: `cpupower frequency-set -g performance`
    (the governor ships as `powersave`) and `vm.swappiness=10` (the install lives on a 7200 RPM
    HDD, so paging the model out hurts far more than dropping caches).
+
+## Two tools, 109 capabilities
+
+The model is offered exactly two tools:
+
+| Tool | What it does | Schema cost |
+|---|---|---|
+| `codemode_execute` | Runs a short JavaScript program; every AlterEgo tool is a function inside it | ~560 chars |
+| `codemode_search` | Finds a tool by name or description and returns its id and arguments | ~445 chars |
+
+Everything else stays behind `execute`: `await alterego.shell_exec({command: "df -h /"})`,
+`await alterego.web_fetch({url})`, all 109 of them. `CODEMODE_EXPOSE=execute,search` in
+`mcp-servers.json` is the whole switch; the proxy hides the gateway's own `describe`, `refresh`
+and `status` and refuses calls to them, so the visible surface cannot drift.
+
+Why not one tool per capability: the primer plus the two schemas costs ~1,470 tokens of prefix
+(cached after the first question), while 109 schemas would add roughly 12,000 tokens and a 4B
+model picks badly from a list that long.
+
+Measured behaviour on this machine: for a capability the app note does not list (audio devices)
+the model writes `return await codemode.search("audio playback devices volume")` inside
+`execute` — one turn, not two — then calls the tool it found. For listed capabilities it calls
+them directly. The exposed `search` tool is the fallback for when it wants the catalogue before
+writing any code.
 
 ## Known limits
 

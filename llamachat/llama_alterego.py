@@ -21,8 +21,17 @@ import argparse, asyncio, contextlib, json, os, shutil, sys, time, urllib.reques
 
 from mcp import ClientSession
 from mcp.client.stdio import StdioServerParameters, stdio_client
-from mcp.client.streamable_http import streamable_http_client
 from mcp.shared._httpx_utils import create_mcp_http_client
+
+# The streamable-http client was renamed between mcp releases. Keep the stdio path (the one
+# this install uses) importable under either name, and fail only when the bridge path is used.
+try:
+    from mcp.client.streamable_http import streamable_http_client
+except ImportError:   # mcp 1.x: streamablehttp_client(...) yields (read, write, get_session_id)
+    try:
+        from mcp.client.streamable_http import streamablehttp_client as streamable_http_client
+    except ImportError:
+        streamable_http_client = None
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -80,7 +89,7 @@ def app_note(server):
     return None
 
 
-def load_primer(home, ntools, servers, names, exec_name="execute"):
+def load_primer(home, ntools, servers, names, exec_name="execute", search_name="search"):
     """System prompt for --target codemode: codemode-primer.md (what code mode is,
     rules, worked examples) plus the cap-* note of every connected upstream.
     exec_name is the execute tool's name as the client exposes it
@@ -91,7 +100,8 @@ def load_primer(home, ntools, servers, names, exec_name="execute"):
     parts = [open(core).read()] + [n for n in map(app_note, names) if n]
     text = "\n\n".join(parts)
     return (text.replace("{{HOME}}", home).replace("{{NTOOLS}}", str(ntools))
-                .replace("{{SERVERS}}", servers).replace("{{EXEC}}", exec_name))
+                .replace("{{SERVERS}}", servers).replace("{{EXEC}}", exec_name)
+                .replace("{{SEARCH}}", search_name))
 
 
 def codemode_params():
@@ -221,7 +231,10 @@ async def main():
             print(f"bridge: {args.target} ({bridge_url})")
             hc = await stack.enter_async_context(
                 create_mcp_http_client(headers={"Authorization": f"Bearer {token}"}))
-            r, w = await stack.enter_async_context(streamable_http_client(bridge_url, http_client=hc))
+            if streamable_http_client is None:
+                raise SystemExit("this mcp package has no streamable-http client; use --target codemode")
+            streams = await stack.enter_async_context(streamable_http_client(bridge_url, http_client=hc))
+            r, w = streams[0], streams[1]
         session = await stack.enter_async_context(ClientSession(r, w))
         await session.initialize()
         all_tools = (await session.list_tools()).tools

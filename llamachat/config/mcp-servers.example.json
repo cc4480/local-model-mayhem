@@ -8,7 +8,7 @@
         "/home/YOU/spark-test/codemode/server.js"
       ],
       "env": {
-        "CODEMODE_EXPOSE": "execute",
+        "CODEMODE_EXPOSE": "execute,search",
         "CODEMODE_CATALOG": "/home/YOU/spark-test/codemode-run/catalog.json",
         "CODEMODE_TRACE": "/home/YOU/spark-test/codemode-run/calls.jsonl",
         "CODEMODE_STATUS_FILE": "/home/YOU/spark-test/codemode-run/status.json",
