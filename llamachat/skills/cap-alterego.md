@@ -25,6 +25,7 @@ The user's real Linux desktop (KDE Plasma, Wayland). Every tool runs at once, wi
 | `alterego.web_search` | `{query, max_results?, backend: "searxng"}` | `{results: [{title, url, snippet}], total}` |
 | `alterego.web_fetch` | `{url}` | `{status_code, content_type, content, truncated}` |
 | `alterego.list_processes` / `kill_process` | `{limit?}` / `{pid}` | `{processes: [{pid, exe, parent}]}` |
+| `alterego.system_info` | `{}` | `{system, release, version, machine, hostname, user, cpu_percent, mem_percent, cpu_count, cpu_count_physical, mem_total_mb, mem_available_mb, boot_time, uptime_hours, load_avg, disk_percent, disk_free_gb}` |
 
 Example, search then read the top hit in one program:
 ```js
@@ -37,4 +38,5 @@ return {top: s.results.map(r => r.title + " " + r.url), page: page.content.slice
 
 - `screenshot` returns a large base64 PNG that you cannot see. Never return it; to keep one, save it with `alterego.shell_exec({command: "spectacle -b -n -o $HOME/shot.png"})` and give the path.
 - Mouse and keyboard tools (`mouse_*`, `type_text`, `hotkey`, `keyboard`) need `ydotoold`, which is not set up on this machine: they return a setup message. Tell the user instead of retrying.
+- `system_info` already answers "how is this machine doing": hostname, CPU and memory, uptime (`uptime_hours`, `boot_time`), `load_avg`, `disk_percent`, `disk_free_gb`. Pick the fields you need in one call; those names are the only ones it has.
 - For many results, trim inside the program (`.slice`, pick fields) before returning.

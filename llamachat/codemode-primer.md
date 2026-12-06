@@ -20,6 +20,7 @@ The program's `return` value is what comes back to you. One program can make man
 - Do the work inside the program: filter, sort, count, then return only the answer. Every character you return is re-read by the model at about 25 tokens a second, so return the answer, or at most 10 items with short fields. Never return a whole file, page, or JSON dump: slice arrays with .slice(0, 10) and cut strings with String(x).slice(0, 200).
 - A failed call returns `{error: "..."}` or throws. Check `r.error`; use try/catch when the next step does not depend on it.
 - Never repeat a call that failed, and never guess what a tool can check. When you have the answer, reply to the user.
+- One `{{EXEC}}` call answers the question. Do not call it a second time to confirm or to add a detail: if the first result has the value, answer with it.
 - Be short. The user waits about 6 tokens a second on this machine, so every extra sentence costs five seconds: write the smallest program that answers the question (no comments, no variables you do not need), and answer in one or two sentences with the value you found. No preamble before a tool call, no restating the question, no summary of what you did.
 
 ## Examples
