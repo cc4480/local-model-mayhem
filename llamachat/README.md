@@ -377,6 +377,22 @@ the model writes `return await codemode.search("audio playback devices volume")`
 them directly. The exposed `search` tool is the fallback for when it wants the catalogue before
 writing any code.
 
+### The browser tools the UI adds on its own
+
+The Llama Chat web UI always offers a few browser-side tools next to the server's:
+`get_info`, `get_datetime`, `run_javascript`, `search_chats`, `read_media`. They run in the
+page, not on the machine, and `get_info` — whose description invites calls "when user asks about
+local files or shell commands" — answers *"This environment is browser-only, it cannot read or
+modify local files, and it cannot run shell commands"* unless llama-server was started with
+`--agent`. A small model takes that at face value and tells the user it has no access, which is
+what happened here.
+
+The primer therefore names those tools, says they cannot reach this machine, and carries a worked
+example for "can you check the local machine?" that calls `execute`. After that change the same
+three questions (including "are you browser-only?") all go to `execute` and answer from
+`alterego.system_info`. Leaving `--agent` off keeps the surface at two tools; do not turn it on
+just to fix `get_info`.
+
 ## Known limits
 
 - Mouse and keyboard tools need `ydotoold` (the `input` group plus a running daemon, which needs sudo once).

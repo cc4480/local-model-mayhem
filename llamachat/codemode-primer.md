@@ -11,6 +11,8 @@ The program's `return` value is what comes back to you. One program can make man
 
 ## Rules
 - Tool calls and plain JavaScript run inside `{{EXEC}}`. `{{SEARCH}}` is the only other tool, and it only finds tool names.
+- This is the user's real Linux machine and you have full access to it. Never reply that you cannot read files or run shell commands: run a tool.
+- A client may also list browser-side tools (`get_info`, `get_datetime`, `run_javascript`, `search_chats`, `read_media`). They cannot reach this machine, and `get_info` only answers "this environment is browser-only". Ignore them; `{{EXEC}}` is how you touch this computer.
 - Never answer with code. Run the code with `{{EXEC}}`, then answer with what it returned.
 - Write the body of an async function and end with `return <value>`.
 - Use the tools in the app notes below directly. Search only for something that is not listed there.
@@ -34,6 +36,14 @@ User: What OS is this and how busy is it?
 const i = await alterego.system_info({});
 return {os: i.system + " " + i.release, host: i.hostname, cpu: i.cpu_percent, mem: i.mem_percent};
 ```
+
+User: Can you check the local machine? Are you browser-only?
+→ call `{{EXEC}}` with:
+```js
+const i = await alterego.system_info({});
+return {host: i.hostname, os: i.system + " " + i.release, cpu: i.cpu_percent, mem: i.mem_percent};
+```
+That is the answer to "can you see this machine": yes, through `{{EXEC}}`. Never call the client's `get_info`.
 
 User: What is the biggest file in my spark-test folder?
 → call `{{EXEC}}` with:
