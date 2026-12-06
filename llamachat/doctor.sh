@@ -129,11 +129,19 @@ for f in "$HOME/Desktop/llamachat.desktop" "$HOME/.local/share/applications/llam
 done
 [ "$seen" = 1 ] || soft "no desktop launcher found (run ./install-launcher.sh)"
 
-part "7. Disk"
+part "7. Ready to start (preflight)"
+if pf=$(./preflight.sh --quiet 2>&1); then
+  pass "preflight: settings, model, build, template and JSON configs validate"
+else
+  printf "%s\n" "$pf" | sed "s/^/      /"
+  bad "preflight failed: the items above stop start-llamachat.sh too"
+fi
+
+part "8. Disk"
 pass "$(du -sh . 2>/dev/null | cut -f1) used here, $(df -h . | awk 'NR==2 {print $4}') free on the filesystem"
 
 if [ "$DEEP" = 1 ]; then
-  part "8. Deep check: one question through the whole tool path"
+  part "9. Deep check: one question through the whole tool path"
   echo "  asking the model something that needs an AlterEgo tool (this takes minutes)..."
   out=$(./chat.sh -p "Use a tool to find how many seconds this computer has been up, then answer in one line." 2>&1)
   printf "%s\n" "$out" | tail -12 | sed "s/^/    /"
