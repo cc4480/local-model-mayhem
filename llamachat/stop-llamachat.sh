@@ -21,7 +21,12 @@ stop_port() {  # stop the process listening on 127.0.0.1:$1 if its command line 
 
 stop_port "$PORT" llama-server
 # llama-server's codemode gateway does not always exit with it; stop this install's copies.
-pkill -f "$PWD/codemode-expose.mjs" 2>/dev/null
-pkill -f "$PWD/codemode/server.js" 2>/dev/null
+# Match the marker run-spark.sh exports, not the command line: a benchmark server started from
+# this folder runs the same codemode-expose.mjs, and killing that one would be a surprise.
+for env in /proc/[0-9]*/environ; do
+  pid=${env#/proc/}; pid=${pid%/environ}
+  grep -qz "^LLAMACHAT_GATEWAY=$PWD$" "$env" 2>/dev/null || continue
+  ps -o args= -p "$pid" 2>/dev/null | grep -qE 'codemode-expose\.mjs|codemode/server\.js' && kill "$pid" 2>/dev/null
+done
 stop_port 8767 "server.py"
 notify "Stopped"
