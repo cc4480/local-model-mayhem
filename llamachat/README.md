@@ -41,6 +41,7 @@ Two machines have run it:
 | `codemode-primer.md` | What code mode is, the two tools (`execute`, `search`), the rules, and worked examples |
 | `skills/cap-alterego.md` | App note in the super-anything `cap-*` format for this machine (full access); `skills/editions/` has the read-only and VM ones |
 | `build-template.py` | Bakes primer + app notes into the model's chat template (`spark-chat-template.jinja`) |
+| `warm-primer.py` | Keeps the primer prefill in `slots/` and restores it on start: the first question drops from ~65 s to ~5 s (`--status`, `--create`, `--restore`) |
 | `llama_alterego.py`, `chat.sh` | Terminal chat, codemode by default (`--target real` / `mock` for raw bridge tools) |
 | `test_tools.py` | Plain tool-calling test with three local tools (weather, calculator, time) |
 | `sparkenv.py` | The one place that reads `spark.env` for the Python tools: the port (`SPARK_PORT`; 8080 is SearXNG on the desktop) and any other setting |
@@ -286,7 +287,8 @@ The wait is in the first prompt, not in the later ones. Measured on the live ser
 
 | Moment | Prompt tokens read | Wall time |
 |---|---|---|
-| first question after `start-llamachat.sh` | ~1,795 | ~61 s |
+| first question of a brand-new install (no saved slot) | 2,027 | ~65 s |
+| first question after `start-llamachat.sh`, slot cache present | 12 | **~5.5 s** |
 | any later turn in that chat | 1 new token | ~3 s |
 | a brand-new chat (same primer) | ~18 new tokens | ~5.5 s |
 | one 4,000-character tool result | +2,060 | +75 s |
@@ -302,7 +304,12 @@ settings) throws the cache away and the next question costs the full minute agai
   desktop is busy. With everything closed 4 threads win; 3 is the everyday setting.
 - `-fa on` (in `run-spark.sh`): same prefill, faster writing. Never `-ctk/-ctv q8_0` on CPU
   (13.9 vs 25 tok/s).
-- `SPARK_EXTRA_ARGS="-nr"`: no speed change, RSS 6.75 -> 5.31 GB on a 15 GB box that swaps.
+- `SPARK_EXTRA_ARGS="-nr -ub 1024"`: `-nr` costs no speed and drops RSS 6.75 -> 5.31 GB on a
+  15 GB box that swaps. `-ub 1024` is the prefill win: `llama-bench -p 1795 -t 3` reads 29.12
+  tok/s instead of 25.87 (+13%; 28.01 at ub 2048, 27.87 at `-b 4096`), and the live server now
+  prefills the primer at 32.5 tok/s. Writing speed is unchanged.
+- `--slot-save-path slots` (in `run-spark.sh`): lets `warm-primer.py` keep the primer prefill on
+  disk instead of re-reading it on every start. See below.
 - DSpark drafter at `--spec-draft-p-min 0.5 --spec-draft-n-max 4`; the draft block is 7 tokens,
   so a larger n-max only adds verification work.
 - Model: `Spark-X2.6-4B-Q4_K_M-lean.gguf` (2.51 GiB, uniform 4.5 bpw) instead of the 3.30 GiB
@@ -312,9 +319,31 @@ settings) throws the cache away and the next question costs the full minute agai
 - `CODEMODE_MAX_RESULT_CHARS=6000` in `mcp-servers.json`. Every tool result is new prompt text
   at ~25-30 tok/s, so the old 65,536 cap could have cost ~10 minutes in a single turn.
 
+### The primer slot cache
+
+The ~2,000-token primer is identical on every start, so it is computed once and kept:
+
+```bash
+./warm-primer.py --status    # what is cached, and whether it still matches the primer
+./warm-primer.py --create    # prefill the primer and save it (~65 s, one time)
+./warm-primer.py --restore   # load it into the running server (0.1 s; start-llamachat.sh does this)
+```
+
+`start-llamachat.sh` restores the slot before the window opens, so the first question of the day
+is an ordinary question: 2,034 tokens read became **12**, 78.5 s became **5.5 s**. If nothing is
+cached yet it warms in the background while the browser opens.
+
+The file is ~343 MB (the KV of those tokens, f16, plus the drafter state) under `slots/`, and the
+cache key is the chat template plus the tool schemas — edit either and the old slot is reported
+stale instead of quietly serving a wrong prefix. Only the slot for the current key is kept.
+
+Restore once per server start. A second restore of the same file fails and leaves the slot empty,
+which costs exactly the prefill this is meant to avoid.
+
 ### Habits that keep it fast
 
-1. Start the app once and leave it running. Restarting costs the ~60 s primer read.
+1. Leave `slots/primer-*.bin` in place. It is what makes a restart cheap; deleting it costs one
+   ~65 s first question. Edit the primer or the tool list and `warm-primer.py --create` rebuilds it.
 2. Keep tool output small: the primer now tells the model to return the answer or ten short
    items, and the codemode server truncates anything longer.
 3. One chat per task. History is re-read at 25-30 tok/s on the first turn of a new chat only,

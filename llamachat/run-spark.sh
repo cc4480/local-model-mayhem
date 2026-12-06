@@ -23,6 +23,9 @@ DRAFT=()
 [ -n "${SPARK_DRAFT:-}" ] && DRAFT=(-md "$SPARK_DRAFT" --spec-type draft-dspark --spec-draft-sampling greedy ${SPARK_DRAFT_ARGS:---spec-draft-p-min 0.5 --spec-draft-n-max 4})
 # Optional overrides used by bench/bench_config.sh (missing file = defaults)
 MODEL=$(cat spark-model 2>/dev/null || echo Spark-X2.6-4B-Q4_K_M.gguf)
+# slots/: warm-primer.py saves the prefilled primer here and start-llamachat.sh restores it, so
+# the first question does not re-read ~2,000 tokens (a minute on a 4-core CPU) on every start.
+mkdir -p slots
 # Extra llama-server flags: spark.env SPARK_EXTRA_ARGS (e.g. "-nr") wins over spark-extra-args,
 # which stays as the bench/config override file.
 EXTRA=${SPARK_EXTRA_ARGS:-$(cat spark-extra-args 2>/dev/null)}
@@ -33,6 +36,6 @@ if [ -n "${SPARK_DRAFT:-}" ] && [ ! -f "$SPARK_DRAFT" ]; then
   echo "run-spark.sh: DSpark drafter not found: $SPARK_DRAFT (set SPARK_DRAFT in spark.env, or leave it unset)" >&2; exit 1
 fi
 exec "$BIN" -m "$MODEL" --host 127.0.0.1 --port "$PORT" "${DRAFT[@]}" \
-  -c "$CTX" -t "$THREADS" -tb "$BATCH_THREADS" -fa on -np 1 \
+  -c "$CTX" -t "$THREADS" -tb "$BATCH_THREADS" -fa on -np 1 --slot-save-path "$PWD/slots" \
   --jinja --chat-template-file "$PWD/spark-chat-template.jinja" --reasoning-format deepseek \
   --mcp-servers-config "$PWD/mcp-servers.json" --ui-config-file "$PWD/ui-config.json" $EXTRA

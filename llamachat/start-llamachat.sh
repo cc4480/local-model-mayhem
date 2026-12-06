@@ -22,7 +22,7 @@ pid_on_port() { ss -ltnp 2>/dev/null | grep "127.0.0.1:$1 " | grep -oE "pid=[0-9
 if ! bridge_up; then
   mkdir -p alterego-run-linux
   setsid nohup ./run-alterego-linux.sh >> alterego-run-linux/server.log 2>&1 < /dev/null &
-  for _ in $(seq 1 30); do bridge_up && break; sleep 1; done
+  for _ in $(seq 1 90); do bridge_up && break; sleep 1; done   # a cold start off the HDD takes ~40 s
 fi
 bridge_up || { notify "The AlterEgo bridge did not start. See alterego-run-linux/server.log"; exit 1; }
 [ -s alterego-run-linux/client_token ] || { notify "The bridge is not paired yet (README, setup step 3)"; exit 1; }
@@ -41,6 +41,19 @@ if ! model_up; then
   for _ in $(seq 1 120); do model_up && break; sleep 2; done
 fi
 model_up || { notify "llama-server did not start. See server.log"; exit 1; }
+
+# 3. Warm the code-mode primer. The model's first prompt is ~2,000 tokens and this CPU takes
+#    over a minute to read it; llama-server can dump that state to disk and load it again,
+#    which turns the next start into a tenth of a second. Restore is instant, so it happens
+#    before the window opens; a rebuild takes a minute and runs in the background.
+if [ "${LLAMACHAT_NO_WARM:-0}" != 1 ]; then
+  if python3 ./warm-primer.py --restore > /dev/null 2>&1; then
+    echo "llamachat: primer restored from the saved slot"
+  else
+    echo "llamachat: primer not cached yet, warming in the background"
+    setsid nohup python3 ./warm-primer.py --create >> warm-primer.log 2>&1 < /dev/null &
+  fi
+fi
 
 notify "Ready: $URL"
 [ "${LLAMACHAT_NO_BROWSER:-0}" = 1 ] || xdg-open "$URL" >/dev/null 2>&1 &

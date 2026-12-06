@@ -76,6 +76,13 @@ print(int(ctx), len(t), 1 if "codemode" in t.lower() else 0)' 2>/dev/null)
   else
     bad "the served template has no codemode primer (run ./build-template.py, then restart)"
   fi
+  slotline=$(python3 ./warm-primer.py --status 2>/dev/null)
+  case "$slotline" in
+    *STALE*)  soft "the saved primer no longer matches the template; ./warm-primer.py --create rebuilds it" ;;
+    no\ saved*) soft "no saved primer yet: the first question pays ~60 s of prefill (./warm-primer.py --create)" ;;
+    "")       soft "warm-primer.py did not answer" ;;
+    *)        pass "primer slot cache ready ($slotline)" ;;
+  esac
 else
   bad "llama-server is not answering: ./start-llamachat.sh (see server.log)"
 fi
